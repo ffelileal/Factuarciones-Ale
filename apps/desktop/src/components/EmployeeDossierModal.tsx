@@ -51,6 +51,8 @@ export function EmployeeDossierModal({
   const [hireDate, setHireDate] = useState('');
   const [recognizedPriorYears, setRecognizedPriorYears] = useState(0);
   const [jobPosition, setJobPosition] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [cbu, setCbu] = useState('');
   const [employmentStatus, setEmploymentStatus] = useState<
     'ACTIVE' | 'SUSPENDED' | 'TERMINATED' | 'ON_LEAVE'
   >('ACTIVE');
@@ -97,6 +99,8 @@ export function EmployeeDossierModal({
       setHireDate(p.profile.hire_date);
       setRecognizedPriorYears(p.profile.recognized_prior_years ?? 0);
       setJobPosition(p.profile.job_position);
+      setBankName(p.profile.bank_name ?? '');
+      setCbu(p.profile.cbu ?? '');
       setEmploymentStatus(p.profile.employment_status);
       setContractType(p.profile.contract_type);
       setRemunerationModality(p.profile.remuneration_modality);
@@ -119,6 +123,12 @@ export function EmployeeDossierModal({
   }, [companyId, employeeId]);
 
   const handleSaveEmployeeChanges = async () => {
+    const normalizedCbu = cbu.replace(/\D/g, '');
+    if (normalizedCbu && normalizedCbu.length !== 22) {
+      setError('El CBU debe contener exactamente 22 dígitos.');
+      return;
+    }
+
     setSaving(true);
     setError(null);
     setSuccessMsg(null);
@@ -138,6 +148,8 @@ export function EmployeeDossierModal({
         remunerationUnit,
         paymentFrequency,
         categoryId: categoryId || undefined,
+        bankName: bankName.trim() || null,
+        cbu: normalizedCbu || null,
         changeReason:
           changeReason || 'Actualización desde ficha individual del empleado',
       });
@@ -375,6 +387,33 @@ export function EmployeeDossierModal({
                             TERMINATED (Baja / Egresado)
                           </option>
                         </select>
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="employee-bank-name">Banco</label>
+                        <input
+                          id="employee-bank-name"
+                          value={bankName}
+                          onChange={(e) => setBankName(e.target.value)}
+                          autoComplete="off"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="employee-cbu">CBU para pago</label>
+                        <input
+                          id="employee-cbu"
+                          className="mono"
+                          inputMode="numeric"
+                          placeholder="22 dígitos"
+                          value={cbu}
+                          onChange={(e) =>
+                            setCbu(e.target.value.replace(/\D/g, ''))
+                          }
+                          autoComplete="off"
+                        />
+                        <small className="text-muted">
+                          Para la forma de pago 3, ingresá el CBU real que figura
+                          en el home banking; no uses el CUIL ni el alias.
+                        </small>
                       </div>
                     </div>
                     <div className="modal-footer">

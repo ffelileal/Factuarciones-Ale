@@ -293,7 +293,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
       const exp = await apiClient.exportArcaLsd(companyId, payrollId);
       setArcaPreview(exp);
       setNotice(
-        `Libro de Sueldos Digital (${exp.filename}) generado y validado con hash SHA-256.`
+        `Libro de Sueldos Digital (${exp.filename}) generado con estructura fija y hash SHA-256. Verificá el archivo en ARCA antes de presentarlo.`
       );
       await loadPayrollWorkspace(selectedPeriodId);
       onChangeTab('LSD');
@@ -959,6 +959,13 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
                 Exportación Libro de Sueldos Digital ARCA (RG 5249 — Registros
                 01, 02, 03 y 04)
               </h4>
+              <span className="text-muted">
+                Se genera desde la liquidación calculada. La estructura y los
+                largos de registro se controlan en la exportación; revisá los
+                datos en ARCA antes de presentarlos. Se incluyen registros
+                01–04; los registros opcionales 05/06 requieren datos adicionales
+                que hoy no están en la liquidación.
+              </span>
             </div>
             <div className="toolbar-right">
               {(workspace?.payrolls ?? []).length > 0 && (
@@ -1012,8 +1019,16 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
                       <td className="mono">{ae.employeesCount}</td>
                       <td className="mono">{ae.officialSpecVersion}</td>
                       <td>
-                        <span className="badge badge-success">
-                          {ae.validationStatus}
+                        <span
+                          className={`badge ${
+                            ae.validationStatus === 'VALIDATED'
+                              ? 'badge-success'
+                              : 'badge-warning'
+                          }`}
+                        >
+                          {ae.validationStatus === 'GENERATED'
+                            ? 'GENERADO · pendiente de validar'
+                            : ae.validationStatus}
                         </span>
                       </td>
                       <td className="mono">

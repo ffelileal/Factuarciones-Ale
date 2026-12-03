@@ -42,6 +42,43 @@ export declare const LoginRequestSchema: z.ZodObject<{
     deviceName?: string | undefined;
 }>;
 export type LoginRequestDto = z.infer<typeof LoginRequestSchema>;
+export declare const LoginResponseSchema: z.ZodObject<{
+    sessionToken: z.ZodString;
+    expiresAt: z.ZodString;
+    user: z.ZodObject<{
+        id: z.ZodString;
+        email: z.ZodString;
+        fullName: z.ZodString;
+    }, "strip", z.ZodTypeAny, {
+        email: string;
+        id: string;
+        fullName: string;
+    }, {
+        email: string;
+        id: string;
+        fullName: string;
+    }>;
+    hasActiveAccount: z.ZodBoolean;
+}, "strip", z.ZodTypeAny, {
+    sessionToken: string;
+    expiresAt: string;
+    user: {
+        email: string;
+        id: string;
+        fullName: string;
+    };
+    hasActiveAccount: boolean;
+}, {
+    sessionToken: string;
+    expiresAt: string;
+    user: {
+        email: string;
+        id: string;
+        fullName: string;
+    };
+    hasActiveAccount: boolean;
+}>;
+export type LoginResponseDto = z.infer<typeof LoginResponseSchema>;
 export declare const CreateManagedUserRequestSchema: z.ZodObject<{
     firstName: z.ZodString;
     lastName: z.ZodString;
@@ -59,136 +96,39 @@ export declare const CreateManagedUserRequestSchema: z.ZodObject<{
     username: string;
 }>;
 export type CreateManagedUserRequestDto = z.infer<typeof CreateManagedUserRequestSchema>;
-export declare const RegisterWorkspaceUserRequestSchema: z.ZodObject<{
+export declare const RegisterUserRequestSchema: z.ZodEffects<z.ZodObject<{
     firstName: z.ZodString;
     lastName: z.ZodString;
     username: z.ZodString;
     password: z.ZodString;
 } & {
-    workspaceSlug: z.ZodString;
+    confirmPassword: z.ZodString;
 }, "strip", z.ZodTypeAny, {
     password: string;
     firstName: string;
     lastName: string;
     username: string;
-    workspaceSlug: string;
+    confirmPassword: string;
 }, {
     password: string;
     firstName: string;
     lastName: string;
     username: string;
-    workspaceSlug: string;
-}>;
-export type RegisterWorkspaceUserRequestDto = z.infer<typeof RegisterWorkspaceUserRequestSchema>;
-export declare const WorkspaceMembershipSchema: z.ZodObject<{
-    membershipId: z.ZodString;
-    tenantId: z.ZodString;
-    tenantSlug: z.ZodString;
-    tenantDisplayName: z.ZodString;
-    roleCode: z.ZodEnum<["OWNER", "ADMIN", "LIQUIDATOR", "VIEWER"]>;
-    roleName: z.ZodString;
-}, "strip", z.ZodTypeAny, {
-    membershipId: string;
-    tenantId: string;
-    tenantSlug: string;
-    tenantDisplayName: string;
-    roleCode: "OWNER" | "ADMIN" | "LIQUIDATOR" | "VIEWER";
-    roleName: string;
+    confirmPassword: string;
+}>, {
+    password: string;
+    firstName: string;
+    lastName: string;
+    username: string;
+    confirmPassword: string;
 }, {
-    membershipId: string;
-    tenantId: string;
-    tenantSlug: string;
-    tenantDisplayName: string;
-    roleCode: "OWNER" | "ADMIN" | "LIQUIDATOR" | "VIEWER";
-    roleName: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    username: string;
+    confirmPassword: string;
 }>;
-export type WorkspaceMembershipDto = z.infer<typeof WorkspaceMembershipSchema>;
-export declare const LoginResponseSchema: z.ZodObject<{
-    sessionToken: z.ZodString;
-    expiresAt: z.ZodString;
-    user: z.ZodObject<{
-        id: z.ZodString;
-        email: z.ZodString;
-        fullName: z.ZodString;
-    }, "strip", z.ZodTypeAny, {
-        email: string;
-        id: string;
-        fullName: string;
-    }, {
-        email: string;
-        id: string;
-        fullName: string;
-    }>;
-    activeTenantId: z.ZodNullable<z.ZodString>;
-    requiresTenantSelection: z.ZodBoolean;
-    memberships: z.ZodArray<z.ZodObject<{
-        membershipId: z.ZodString;
-        tenantId: z.ZodString;
-        tenantSlug: z.ZodString;
-        tenantDisplayName: z.ZodString;
-        roleCode: z.ZodEnum<["OWNER", "ADMIN", "LIQUIDATOR", "VIEWER"]>;
-        roleName: z.ZodString;
-    }, "strip", z.ZodTypeAny, {
-        membershipId: string;
-        tenantId: string;
-        tenantSlug: string;
-        tenantDisplayName: string;
-        roleCode: "OWNER" | "ADMIN" | "LIQUIDATOR" | "VIEWER";
-        roleName: string;
-    }, {
-        membershipId: string;
-        tenantId: string;
-        tenantSlug: string;
-        tenantDisplayName: string;
-        roleCode: "OWNER" | "ADMIN" | "LIQUIDATOR" | "VIEWER";
-        roleName: string;
-    }>, "many">;
-}, "strip", z.ZodTypeAny, {
-    sessionToken: string;
-    expiresAt: string;
-    user: {
-        email: string;
-        id: string;
-        fullName: string;
-    };
-    activeTenantId: string | null;
-    requiresTenantSelection: boolean;
-    memberships: {
-        membershipId: string;
-        tenantId: string;
-        tenantSlug: string;
-        tenantDisplayName: string;
-        roleCode: "OWNER" | "ADMIN" | "LIQUIDATOR" | "VIEWER";
-        roleName: string;
-    }[];
-}, {
-    sessionToken: string;
-    expiresAt: string;
-    user: {
-        email: string;
-        id: string;
-        fullName: string;
-    };
-    activeTenantId: string | null;
-    requiresTenantSelection: boolean;
-    memberships: {
-        membershipId: string;
-        tenantId: string;
-        tenantSlug: string;
-        tenantDisplayName: string;
-        roleCode: "OWNER" | "ADMIN" | "LIQUIDATOR" | "VIEWER";
-        roleName: string;
-    }[];
-}>;
-export type LoginResponseDto = z.infer<typeof LoginResponseSchema>;
-export declare const SelectWorkspaceRequestSchema: z.ZodObject<{
-    tenantId: z.ZodString;
-}, "strip", z.ZodTypeAny, {
-    tenantId: string;
-}, {
-    tenantId: string;
-}>;
-export type SelectWorkspaceRequestDto = z.infer<typeof SelectWorkspaceRequestSchema>;
+export type RegisterUserRequestDto = z.infer<typeof RegisterUserRequestSchema>;
 export declare const CompanySchema: z.ZodObject<{
     id: z.ZodString;
     tenantId: z.ZodString;
@@ -214,8 +154,8 @@ export declare const CompanySchema: z.ZodObject<{
     updatedAt: z.ZodOptional<z.ZodString>;
     isActive: z.ZodBoolean;
 }, "strip", z.ZodTypeAny, {
-    tenantId: string;
     id: string;
+    tenantId: string;
     cuit: string;
     legalName: string;
     tradeName: string | null;
@@ -238,8 +178,8 @@ export declare const CompanySchema: z.ZodObject<{
     currentPeriodLabel?: string | null | undefined;
     updatedAt?: string | undefined;
 }, {
-    tenantId: string;
     id: string;
+    tenantId: string;
     cuit: string;
     legalName: string;
     tradeName: string | null;
@@ -425,9 +365,9 @@ export declare const EmployeeGridRowSchema: z.ZodObject<{
     isUnionMember: z.ZodBoolean;
     updatedAt: z.ZodString;
 }, "strip", z.ZodTypeAny, {
+    id: string;
     firstName: string;
     lastName: string;
-    id: string;
     updatedAt: string;
     companyId: string;
     legajo: string;
@@ -456,9 +396,9 @@ export declare const EmployeeGridRowSchema: z.ZodObject<{
     obraSocialName: string;
     isUnionMember: boolean;
 }, {
+    id: string;
     firstName: string;
     lastName: string;
-    id: string;
     updatedAt: string;
     companyId: string;
     legajo: string;

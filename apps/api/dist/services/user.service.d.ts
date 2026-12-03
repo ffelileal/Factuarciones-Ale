@@ -1,14 +1,9 @@
 import type pg from 'pg';
+import type { CreateManagedUserRequestDto } from '@ar-payroll/contracts';
 import { type ActivatedSessionContext } from '../db/pool.js';
 export declare class UserService {
-    registerWorkspaceUser(client: pg.PoolClient, input: {
-        workspaceSlug: string;
-        firstName: string;
-        lastName: string;
-        username: string;
-        password: string;
-    }): Promise<{
-        user_id: string;
+    createManagedUser(client: pg.PoolClient, ctx: ActivatedSessionContext, input: CreateManagedUserRequestDto): Promise<{
+        id: string;
         username: string;
         full_name: string;
         tenant_id: string;
@@ -21,16 +16,9 @@ export declare class UserService {
         status: string;
         created_at: string;
     }[]>;
-    createManagedUser(client: pg.PoolClient, ctx: ActivatedSessionContext, input: {
-        firstName: string;
-        lastName: string;
-        username: string;
-        password: string;
-    }): Promise<{
-        user_id: string;
-        username: string;
-        full_name: string;
-        tenant_id: string;
+    approvePendingUser(client: pg.PoolClient, ctx: ActivatedSessionContext, userId: string): Promise<{
+        approved_user_id: string;
+        membership_status: string;
     }>;
     removeManagedUser(client: pg.PoolClient, ctx: ActivatedSessionContext, userId: string): Promise<{
         removed_user_id: string;

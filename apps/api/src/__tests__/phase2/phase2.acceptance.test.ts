@@ -69,8 +69,9 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
         // Crear una segunda empresa dentro del MISMO Tenant A
         const compA2Id = 'a2000000-0000-4000-8000-000000000002';
         await client.query(
-          `INSERT INTO public.companies (id, tenant_id, cuit, current_version, is_active, created_by)
-           VALUES ($1, $2, '30998877665', 1, true, $3)`,
+          `INSERT INTO public.companies
+             (id, tenant_id, cuit, current_version, is_active, created_by, owner_user_id)
+           VALUES ($1, $2, '30998877665', 1, true, $3, $3)`,
           [compA2Id, SEED_IDS.TENANT_A, SEED_IDS.USER_A],
         );
 
@@ -370,6 +371,83 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
   // SUBFASE 2B: AISLAMIENTO MULTI-TENANT, FORCE RLS Y FIRMA HMAC TRANSACCIONAL
   // =========================================================================
   describe('Subfase 2B: Seguridad PostgreSQL FORCE RLS, Protección Anti-Spoofing HMAC y Aislamiento Usuario A vs. Usuario B', () => {
+    it('Crea una cuenta privada sin elegir espacio y no expone membresías', async () => {
+      const username = `private_${Date.now()}`;
+      try {
+        const registerRes = await app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/register',
+          payload: {
+            firstName: 'Cuenta',
+            lastName: 'Privada',
+            username,
+            password: 'Private_Sueldos_2026!',
+            confirmPassword: 'Private_Sueldos_2026!',
+          },
+        });
+
+        expect(registerRes.statusCode).toBe(201);
+        expect(registerRes.json().status).toBe('ACTIVE');
+
+        const loginRes = await app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/login',
+          payload: {
+            email: username,
+            password: 'Private_Sueldos_2026!',
+          },
+        });
+        expect(loginRes.statusCode).toBe(200);
+        expect(loginRes.json().hasActiveAccount).toBe(true);
+        expect(loginRes.json()).not.toHaveProperty('activeTenantId');
+        expect(loginRes.json()).not.toHaveProperty('memberships');
+      } finally {
+        const user = await adminPool.query<{ id: string }>(
+          'SELECT id FROM public.users WHERE username = $1',
+          [username],
+        );
+        if (user.rowCount) {
+          const newUserId = user.rows[0].id;
+          const cleanupClient = await adminPool.connect();
+          try {
+            await cleanupClient.query('BEGIN');
+            const membership = await cleanupClient.query<{ tenant_id: string }>(
+              'SELECT tenant_id FROM public.tenant_memberships WHERE user_id = $1',
+              [newUserId],
+            );
+            await cleanupClient.query(
+              'DELETE FROM public.audit_logs WHERE user_id = $1',
+              [newUserId],
+            );
+            await cleanupClient.query(
+              'DELETE FROM public.sessions WHERE user_id = $1',
+              [newUserId],
+            );
+            await cleanupClient.query(
+              'DELETE FROM public.tenant_memberships WHERE user_id = $1',
+              [newUserId],
+            );
+            if (membership.rowCount) {
+              await cleanupClient.query(
+                'DELETE FROM public.tenants WHERE id = $1',
+                [membership.rows[0].tenant_id],
+              );
+            }
+            await cleanupClient.query(
+              'DELETE FROM public.users WHERE id = $1',
+              [newUserId],
+            );
+            await cleanupClient.query('COMMIT');
+          } catch (error) {
+            await cleanupClient.query('ROLLBACK');
+            throw error;
+          } finally {
+            cleanupClient.release();
+          }
+        }
+      }
+    });
+
     it('Verifica que app_tenant_user tiene rolbypassrls = false y las 41 tablas tienen FORCE ROW LEVEL SECURITY activo', async () => {
       const res = await tenantPool.query<{
         current_user: string;
@@ -432,7 +510,7 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
       });
       expect(loginARes.statusCode).toBe(200);
       const authA = loginARes.json();
-      expect(authA.activeTenantId).toBe(SEED_IDS.TENANT_A);
+      expect(authA.hasActiveAccount).toBe(true);
 
       // 2. Login Usuario B (Socio)
       const loginBRes = await app.inject({
@@ -445,7 +523,7 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
       });
       expect(loginBRes.statusCode).toBe(200);
       const authB = loginBRes.json();
-      expect(authB.activeTenantId).toBe(SEED_IDS.TENANT_B);
+      expect(authB.hasActiveAccount).toBe(true);
 
       // 3. Usuario A lista sus empresas -> solo ve ARRIETA JORGE Y COMBINA ALDO JAVIER S.H.
       const compARes = await app.inject({
@@ -458,6 +536,29 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
       expect(companiesA).toHaveLength(1);
       expect(companiesA[0].id).toBe(SEED_IDS.COMPANY_A_COMBINA);
       expect(companiesA[0].cuit).toBe('30698448411');
+
+      await adminPool.query(
+        `UPDATE public.companies
+         SET owner_user_id = $1
+         WHERE tenant_id = $2 AND id = $3`,
+        [SEED_IDS.USER_MULTI, SEED_IDS.TENANT_A, SEED_IDS.COMPANY_A_COMBINA],
+      );
+      try {
+        const ownerIsolationRes = await app.inject({
+          method: 'GET',
+          url: '/api/v1/companies',
+          headers: { Authorization: `Bearer ${authA.sessionToken}` },
+        });
+        expect(ownerIsolationRes.statusCode).toBe(200);
+        expect(ownerIsolationRes.json().companies).toHaveLength(0);
+      } finally {
+        await adminPool.query(
+          `UPDATE public.companies
+           SET owner_user_id = $1
+           WHERE tenant_id = $2 AND id = $3`,
+          [SEED_IDS.USER_A, SEED_IDS.TENANT_A, SEED_IDS.COMPANY_A_COMBINA],
+        );
+      }
 
       // 4. Usuario B lista sus empresas -> solo ve METALÚRGICA DEL SUR S.R.L.
       const compBRes = await app.inject({
@@ -478,18 +579,17 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
       });
       expect(crossReadRes.statusCode).toBe(404);
 
-      // 6. Intento de cambio manual de espacio de trabajo al tenant del Socio B por parte de Usuario A
-      const crossSwitchRes = await app.inject({
+      // 6. La API ya no permite cambiar el contexto interno de la cuenta
+      const workspaceSwitchRes = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/select-workspace',
         headers: { Authorization: `Bearer ${authA.sessionToken}` },
         payload: { tenantId: SEED_IDS.TENANT_B },
       });
-      expect(crossSwitchRes.statusCode).toBe(403);
+      expect(workspaceSwitchRes.statusCode).toBe(404);
     });
 
-    it('Soporta usuarios con múltiples membresías (selección explícita de espacio) y revocación inmediata de sesión', async () => {
-      // Login con usuario que tiene membresía en Tenant A y Tenant B (ambas con is_default = false)
+    it('Mantiene una cuenta activa sin exponer membresías ni selección de espacios y revoca la sesión', async () => {
       const loginMulti = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/login',
@@ -500,51 +600,24 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
       });
       expect(loginMulti.statusCode).toBe(200);
       const multiData = loginMulti.json();
-      expect(multiData.activeTenantId).toBeNull();
-      expect(multiData.requiresTenantSelection).toBe(true);
-      expect(multiData.memberships).toHaveLength(2);
+      expect(multiData.hasActiveAccount).toBe(true);
+      expect(multiData).not.toHaveProperty('memberships');
 
-      // Intentar consultar empresas sin haber elegido espacio de trabajo debe devolver 403
-      const beforeSelect = await app.inject({
+      const listOwnCompanies = await app.inject({
         method: 'GET',
         url: '/api/v1/companies',
         headers: { Authorization: `Bearer ${multiData.sessionToken}` },
       });
-      expect(beforeSelect.statusCode).toBe(403);
+      expect(listOwnCompanies.statusCode).toBe(200);
+      expect(listOwnCompanies.json().companies).toHaveLength(0);
 
-      // Seleccionar Espacio A
-      const selectA = await app.inject({
+      const workspaceSwitch = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/select-workspace',
         headers: { Authorization: `Bearer ${multiData.sessionToken}` },
         payload: { tenantId: SEED_IDS.TENANT_A },
       });
-      expect(selectA.statusCode).toBe(200);
-
-      const listInA = await app.inject({
-        method: 'GET',
-        url: '/api/v1/companies',
-        headers: { Authorization: `Bearer ${multiData.sessionToken}` },
-      });
-      expect(listInA.statusCode).toBe(200);
-      expect(listInA.json().companies[0].id).toBe(SEED_IDS.COMPANY_A_COMBINA);
-
-      // Cambiar a Espacio B
-      const selectB = await app.inject({
-        method: 'POST',
-        url: '/api/v1/auth/select-workspace',
-        headers: { Authorization: `Bearer ${multiData.sessionToken}` },
-        payload: { tenantId: SEED_IDS.TENANT_B },
-      });
-      expect(selectB.statusCode).toBe(200);
-
-      const listInB = await app.inject({
-        method: 'GET',
-        url: '/api/v1/companies',
-        headers: { Authorization: `Bearer ${multiData.sessionToken}` },
-      });
-      expect(listInB.statusCode).toBe(200);
-      expect(listInB.json().companies[0].id).toBe(SEED_IDS.COMPANY_B_SOCIO);
+      expect(workspaceSwitch.statusCode).toBe(404);
 
       // Cerrar sesión (revocación inmediata)
       const logoutRes = await app.inject({

@@ -18,9 +18,9 @@ El despliegue web se realiza mediante Vercel. El flujo activo se encuentra en
 ### Autenticación y usuarios
 
 - Se creó un usuario maestro con rol `OWNER`.
-- El OWNER puede listar y crear usuarios desde la sección **Usuarios**.
-- Los usuarios nuevos reciben rol `ADMIN` en la instalación local.
-- El registro solicita nombre, apellido, usuario y contraseña.
+- El OWNER puede crear usuarios de forma directa, listar las cuentas y revocar accesos desde **Usuarios**.
+- El registro público crea una cuenta privada; no se seleccionan espacios ni se requiere aprobación. Las invitaciones están deshabilitadas.
+- Las cuentas nuevas comienzan sin empresas ni datos de otros usuarios.
 - El login acepta correo electrónico o nombre de usuario.
 - Las contraseñas se almacenan con scrypt; nunca deben guardarse en el código,
   documentación o respuestas.
@@ -30,8 +30,16 @@ El despliegue web se realiza mediante Vercel. El flujo activo se encuentra en
 
 - Las consultas usan sesiones firmadas y contexto RLS local.
 - La conexión de ejecución usa el rol `app_tenant_user`, sin `BYPASSRLS`.
+- Cada usuario solo puede consultar y modificar las empresas que posee, incluso cuando tiene rol OWNER; RLS aplica el aislamiento a sus registros relacionados.
+- Las empresas nuevas quedan asignadas al usuario que las crea. Los respaldos y documentos de clientes no son compartidos con otros usuarios.
+- Los tenants y las membresías se conservan únicamente como detalles internos de autenticación y RLS; la interfaz no permite seleccionar ni cambiar espacios.
 - `DATABASE_ADMIN_URL` se usa únicamente para migraciones administrativas.
 - Las conexiones y secretos se mantienen en `.env`, que no debe versionarse.
+
+### Empresas
+
+- La opción **Eliminar** permite borrar únicamente empresas vacías: el servidor verifica los datos asociados a tu cuenta y bloquea la operación si encuentra empleados, documentos, liquidaciones, recibos u otros registros.
+- Las empresas con información deben conservarse mediante **Archivar**; los eventos de auditoría append-only se mantienen incluso cuando se elimina una empresa vacía.
 
 ### Vacaciones
 
@@ -55,16 +63,22 @@ Reglas implementadas:
 - Se eliminaron los datos operativos de clientes de la base local:
   empresas, empleados, vacaciones, liquidaciones, recibos, documentos,
   importaciones y auditoría operativa.
-- Se conservaron usuarios, espacios de trabajo, roles y catálogos globales.
+- Se conservaron usuarios, roles y catálogos globales.
 - Las cuentas de prueba rápida fueron eliminadas de la base y de la interfaz.
 
 ### Navegación
 
 - La primera sección después del login es **Inicio**.
 - Se eliminaron las credenciales precargadas y botones de cuentas demo.
-- La pantalla inicial tiene dos acciones principales:
-  - **Iniciar sesión**
-  - **Registrarse**
+- La pantalla inicial permite iniciar sesión o crear una cuenta privada.
+
+### Respaldos y exportación ARCA LSD
+
+- **Copias de seguridad** genera respaldos Excel manuales de los datos propios de la cuenta. Los archivos se guardan en la base de datos con RLS y quedan disponibles para descarga autorizada e historial.
+- El Excel conserva IDs y relaciones, limita usuarios a columnas no sensibles y excluye credenciales. Para documentos incluye metadatos: los binarios originales no están almacenados por el sistema.
+- El respaldo PostgreSQL completo sigue siendo una operación interna; no se expone a contadores. No hay programación automática ni restauración desde la aplicación.
+- **ARCA LSD** permite seleccionar varias liquidaciones y descargar un ZIP con un TXT independiente por liquidación, sin combinar CUIT de empleadores.
+- La migración `0011_tenant_backup_artifacts` agrega almacenamiento privado e historial de artefactos; debe aplicarse por el procedimiento normal antes de habilitar el módulo en un entorno.
 
 ## Migraciones
 
@@ -82,8 +96,19 @@ Migraciones relevantes:
 - `0004_supabase_pgcrypto_schema`: compatibilidad HMAC histórica.
 - `0005_managed_users`: usuarios administrables y usernames.
 - `0006_clear_client_data`: limpieza de datos operativos de clientes.
-- `0007_registration_and_workspace_names`: registro por espacio, rol ADMIN,
+- `0007_registration_and_workspace_names`: registro histórico por espacio,
   reparación de membresías y nombres de los espacios.
+- `0012_invitation_based_registration` (nombre histórico): conserva la
+  administración de accesos existentes y revoca el registro público y el alta manual.
+- `0013_disable_user_creation`: elimina funciones de invitación previas y
+  bloquea el registro público sin borrar cuentas ni invitaciones existentes.
+- `0014_user_data_isolation`: agrega propiedad por empresa, aplica RLS por usuario y
+  vuelve a habilitar únicamente el alta de usuarios desde OWNER.
+- `0015_pending_public_registration`: habilita solicitudes públicas de acceso con
+  aprobación explícita del OWNER y registro de auditoría.
+- `0016_private_user_accounts`: elimina los datos operativos existentes de clientes,
+  aplica RLS por propietario sin excepciones para OWNER y crea cuentas públicas
+  con datos privados propios.
 
 ## Comandos principales
 
@@ -103,9 +128,10 @@ npm run test
 - Build de contratos: correcto.
 - Build de API: correcto.
 - Build web: correcto.
+- Pruebas focalizadas de administración de usuarios: 7 aprobadas.
 - Login del OWNER contra la base local: `200`.
 - Listado de usuarios autenticado: `200`.
-- Registro público por espacio: `201`.
+- No se aplicaron migraciones en esta validación; las solicitudes públicas requieren aplicar `0015_pending_public_registration`.
 - Verificación de rol de aplicación: `bypass_rls=false`.
 - Datos operativos principales en la base local: cero registros después de la
   limpieza.
@@ -114,9 +140,9 @@ npm run test
 
 - `apps/api/src/server.ts`: rutas Fastify.
 - `apps/api/src/services/auth.service.ts`: autenticación y sesiones.
-- `apps/api/src/services/user.service.ts`: usuarios y registro.
+- `apps/api/src/services/user.service.ts`: gestión de usuarios provisionados por OWNER.
 - `apps/api/src/services/employee.service.ts`: empleados y vacaciones.
-- `apps/desktop/src/App.tsx`: navegación, login, registro y saludo.
+- `apps/desktop/src/App.tsx`: navegación, login, provisión de usuarios y saludo.
 - `apps/desktop/src/components/VacationWorkspace.tsx`: interfaz de vacaciones.
 - `packages/contracts/src/index.ts`: esquemas compartidos.
 - `scripts/create-master-user.ts`: provisionamiento del OWNER.
@@ -127,6 +153,6 @@ npm run test
 - No volver a agregar credenciales de prueba en la interfaz.
 - No conectar la API con el usuario administrador de PostgreSQL; usar el rol
   de aplicación para conservar RLS.
-- Para crear usuarios manualmente, seleccionar siempre el espacio correcto.
+- Solo OWNER puede crear usuarios desde **Usuarios**.
 - Para cambiar reglas de negocio de vacaciones, actualizar la validación del
   servicio y agregar una prueba focalizada.

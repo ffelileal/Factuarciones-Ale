@@ -1,13 +1,16 @@
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
-import { LoginRequestSchema, SelectWorkspaceRequestSchema, CreateCompanyRequestSchema, UpdateCompanyRequestSchema, CreateEmployeeRequestSchema, InlineUpdateEmployeeRequestSchema, BulkEmployeeActionRequestSchema, CreateFamilyMemberRequestSchema, CreateEmployeeLeaveRequestSchema, CreateVacationRequestSchema, CreateImportStagingRequestSchema, UpdateStagingRowRequestSchema, ConfirmImportBatchRequestSchema, CreateManagedUserRequestSchema, RegisterWorkspaceUserRequestSchema, } from '@ar-payroll/contracts';
+import rateLimit from '@fastify/rate-limit';
+import { LoginRequestSchema, RegisterUserRequestSchema, CreateManagedUserRequestSchema, CreateCompanyRequestSchema, UpdateCompanyRequestSchema, CreateEmployeeRequestSchema, InlineUpdateEmployeeRequestSchema, BulkEmployeeActionRequestSchema, CreateFamilyMemberRequestSchema, CreateEmployeeLeaveRequestSchema, CreateVacationRequestSchema, CreateImportStagingRequestSchema, UpdateStagingRowRequestSchema, ConfirmImportBatchRequestSchema, } from '@ar-payroll/contracts';
 import { withAuthenticatedTransaction, AuthenticationError, TenantContextRequiredError, tenantPool, } from './db/pool.js';
 import { authService } from './services/auth.service.js';
-import { companyService } from './services/company.service.js';
+import { CompanyHasRelatedDataError, companyService } from './services/company.service.js';
 import { employeeService } from './services/employee.service.js';
 import { importService } from './services/import.service.js';
 import { userService } from './services/user.service.js';
 import * as payrollService from './services/payroll.service.js';
+import * as tenantBackupService from './services/tenant-backup.service.js';
+import * as arcaBundleService from './services/arca-bundle.service.js';
 import { ZodError, z } from 'zod';
 function extractBearerToken(req) {
     const header = req.headers.authorization;
@@ -26,7 +29,14 @@ export function buildServer() {
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allowedHeaders: ['Content-Type', 'Authorization'],
     });
+    app.register(rateLimit, { global: false });
     app.setErrorHandler((error, _request, reply) => {
+        if (error instanceof CompanyHasRelatedDataError) {
+            return reply.status(409).send({
+                error: error.name,
+                message: error.message,
+            });
+        }
         if (error instanceof AuthenticationError) {
             return reply.status(error.statusCode).send({
                 error: error.name,
@@ -72,6 +82,21 @@ export function buildServer() {
         };
     });
     // 2. Autenticación
+    app.post('/api/v1/auth/register', {
+        config: {
+            rateLimit: {
+                max: 5,
+                timeWindow: '1 hour',
+            },
+        },
+    }, async (req, reply) => {
+        const body = RegisterUserRequestSchema.parse(req.body);
+        const result = await authService.registerUser(body);
+        return reply.status(201).send({
+            ...result,
+            message: 'Cuenta creada. Iniciá sesión para administrar tus clientes.',
+        });
+    });
     app.post('/api/v1/auth/login', async (req, reply) => {
         const body = LoginRequestSchema.parse(req.body);
         const result = await authService.login({
@@ -80,12 +105,6 @@ export function buildServer() {
             deviceName: body.deviceName,
             ipAddress: req.ip,
         });
-        return reply.status(200).send(result);
-    });
-    app.post('/api/v1/auth/select-workspace', async (req, reply) => {
-        const token = extractBearerToken(req);
-        const body = SelectWorkspaceRequestSchema.parse(req.body);
-        const result = await authService.selectWorkspace(token, body.tenantId);
         return reply.status(200).send(result);
     });
     app.get('/api/v1/auth/me', async (req, reply) => {
@@ -107,9 +126,9 @@ export function buildServer() {
     });
     app.post('/api/v1/users', async (req, reply) => {
         const token = extractBearerToken(req);
-        const body = CreateManagedUserRequestSchema.parse(req.body);
+        const input = CreateManagedUserRequestSchema.parse(req.body);
         const user = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
-            return userService.createManagedUser(client, ctx, body);
+            return userService.createManagedUser(client, ctx, input);
         });
         return reply.status(201).send({ user });
     });
@@ -121,24 +140,13 @@ export function buildServer() {
         });
         return reply.status(200).send({ user });
     });
-    app.post('/api/v1/auth/register', async (req, reply) => {
-        const body = RegisterWorkspaceUserRequestSchema.parse(req.body);
-        const user = await tenantPool.connect().then(async (client) => {
-            try {
-                await client.query('BEGIN');
-                const result = await userService.registerWorkspaceUser(client, body);
-                await client.query('COMMIT');
-                return result;
-            }
-            catch (error) {
-                await client.query('ROLLBACK').catch(() => undefined);
-                throw error;
-            }
-            finally {
-                client.release();
-            }
+    app.post('/api/v1/users/:userId/approve', async (req, reply) => {
+        const token = extractBearerToken(req);
+        const userId = z.string().uuid('Identificador de usuario inválido').parse(req.params.userId);
+        const user = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
+            return userService.approvePendingUser(client, ctx, userId);
         });
-        return reply.status(201).send({ user });
+        return reply.status(200).send({ user });
     });
     // 3. Resumen ejecutivo para el Panel Principal
     app.get('/api/v1/dashboard/summary', async (req, reply) => {
@@ -185,7 +193,7 @@ export function buildServer() {
         if (!detail) {
             return reply.status(404).send({
                 error: 'NotFound',
-                message: 'Empresa no encontrada en el espacio de trabajo activo.',
+                message: 'No se encontró la empresa en tu cuenta.',
             });
         }
         return reply.status(200).send(detail);
@@ -207,10 +215,24 @@ export function buildServer() {
         if (!updated) {
             return reply.status(404).send({
                 error: 'NotFound',
-                message: 'Empresa no encontrada en el espacio de trabajo activo.',
+                message: 'No se encontró la empresa en tu cuenta.',
             });
         }
         return reply.status(200).send({ company: updated });
+    });
+    app.delete('/api/v1/companies/:id', async (req, reply) => {
+        const token = extractBearerToken(req);
+        const companyId = z.string().uuid('Identificador de empresa inválido').parse(req.params.id);
+        const deleted = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
+            return companyService.deleteEmptyCompany(client, ctx, companyId, req.ip);
+        });
+        if (!deleted) {
+            return reply.status(404).send({
+                error: 'NotFound',
+                message: 'No se encontró la empresa en tu cuenta.',
+            });
+        }
+        return reply.status(200).send({ deleted: true });
     });
     // 5. Módulo Empleados — Grilla Estilo Excel y Ficha Individual (Fase C)
     app.get('/api/v1/companies/:companyId/employees', async (req, reply) => {
@@ -389,6 +411,150 @@ export function buildServer() {
             return res.rows;
         });
         return reply.status(200).send({ logs });
+    });
+    app.get('/api/v1/backups/excel', async (req, reply) => {
+        const token = extractBearerToken(req);
+        const backups = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
+            if (ctx.roleCode !== 'OWNER') {
+                throw new AuthenticationError('Solo el titular puede consultar respaldos de su cuenta.', 403);
+            }
+            const tenantId = ctx.activeTenantId;
+            if (!tenantId)
+                throw new TenantContextRequiredError();
+            const result = await client.query(`SELECT id, file_name, mime_type, size_bytes::text, sha256_hash, status, created_at
+         FROM public.tenant_backup_artifacts WHERE tenant_id = $1
+         ORDER BY created_at DESC`, [tenantId]);
+            return result.rows;
+        });
+        return reply.status(200).send({ backups });
+    });
+    app.post('/api/v1/backups/excel', async (req, reply) => {
+        const token = extractBearerToken(req);
+        const backup = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
+            if (ctx.roleCode !== 'OWNER') {
+                throw new AuthenticationError('Solo el titular puede generar respaldos de su cuenta.', 403);
+            }
+            const tenantId = ctx.activeTenantId;
+            if (!tenantId)
+                throw new TenantContextRequiredError();
+            const generatedAt = new Date();
+            const content = await tenantBackupService.buildTenantBackupWorkbook(client, tenantId, ctx.tenantName ?? 'Cuenta privada');
+            const filename = tenantBackupService.createBackupFilename(generatedAt);
+            const checksum = tenantBackupService.sha256(content);
+            const result = await client.query(`INSERT INTO public.tenant_backup_artifacts
+           (tenant_id, created_by, file_name, mime_type, content, size_bytes, sha256_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id, file_name, mime_type, size_bytes::text, sha256_hash, status, created_at`, [
+                tenantId,
+                ctx.userId,
+                filename,
+                tenantBackupService.tenantBackupMimeType,
+                content,
+                content.length,
+                checksum,
+            ]);
+            const artifact = result.rows[0];
+            await client.query(`INSERT INTO public.audit_logs
+           (tenant_id, user_id, action, module, target_table, target_id, outcome, new_values, ip_address, user_agent)
+         VALUES ($1, $2, 'TENANT_BACKUP_CREATE', 'BACKUPS', 'tenant_backup_artifacts', $3, 'SUCCESS', $4::jsonb, $5, $6)`, [
+                tenantId,
+                ctx.userId,
+                artifact.id,
+                JSON.stringify({
+                    fileName: artifact.file_name,
+                    sizeBytes: artifact.size_bytes,
+                    sha256Hash: artifact.sha256_hash,
+                }),
+                req.ip,
+                req.headers['user-agent'] ?? null,
+            ]);
+            return artifact;
+        });
+        return reply.status(201).send({ backup });
+    });
+    app.get('/api/v1/backups/excel/:backupId/download', async (req, reply) => {
+        const token = extractBearerToken(req);
+        const artifact = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
+            if (ctx.roleCode !== 'OWNER') {
+                throw new AuthenticationError('Solo el titular puede descargar respaldos de su cuenta.', 403);
+            }
+            const tenantId = ctx.activeTenantId;
+            if (!tenantId)
+                throw new TenantContextRequiredError();
+            const result = await client.query(`SELECT id, file_name, mime_type, content, sha256_hash
+           FROM public.tenant_backup_artifacts WHERE tenant_id = $1 AND id = $2`, [tenantId, req.params.backupId]);
+            const row = result.rows[0];
+            if (!row) {
+                throw new AuthenticationError('El respaldo solicitado no está disponible en tu cuenta.', 404);
+            }
+            if (tenantBackupService.sha256(row.content) !== row.sha256_hash) {
+                throw new Error('El respaldo no superó la verificación de integridad.');
+            }
+            await client.query(`INSERT INTO public.audit_logs
+             (tenant_id, user_id, action, module, target_table, target_id, outcome, new_values, ip_address, user_agent)
+           VALUES ($1, $2, 'TENANT_BACKUP_DOWNLOAD', 'BACKUPS', 'tenant_backup_artifacts', $3, 'SUCCESS', $4::jsonb, $5, $6)`, [
+                tenantId,
+                ctx.userId,
+                row.id,
+                JSON.stringify({ fileName: row.file_name }),
+                req.ip,
+                req.headers['user-agent'] ?? null,
+            ]);
+            return row;
+        });
+        reply
+            .header('Content-Type', artifact.mime_type)
+            .header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(artifact.file_name)}`);
+        return reply.status(200).send(artifact.content);
+    });
+    app.get('/api/v1/arca/exportable-payrolls', async (req, reply) => {
+        const token = extractBearerToken(req);
+        const payrolls = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
+            const tenantId = ctx.activeTenantId;
+            if (!tenantId)
+                throw new TenantContextRequiredError();
+            return arcaBundleService.listArcaExportablePayrolls(client, tenantId);
+        });
+        return reply.status(200).send({ payrolls });
+    });
+    app.post('/api/v1/arca/export-bundle', async (req, reply) => {
+        const token = extractBearerToken(req);
+        const bodySchema = z.object({
+            payrollIds: z
+                .array(z.string().uuid())
+                .min(1)
+                .max(50)
+                .refine((ids) => new Set(ids).size === ids.length, 'No se pueden repetir liquidaciones.'),
+        });
+        const { payrollIds } = bodySchema.parse(req.body);
+        const bundle = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
+            if (ctx.roleCode === 'VIEWER') {
+                throw new AuthenticationError('El rol VIEWER no tiene permisos para exportar ARCA LSD.', 403);
+            }
+            const tenantId = ctx.activeTenantId;
+            if (!tenantId)
+                throw new TenantContextRequiredError();
+            const result = await arcaBundleService.buildArcaBatchZip(client, ctx, payrollIds);
+            await client.query(`INSERT INTO public.audit_logs
+           (tenant_id, user_id, action, module, target_table, outcome, new_values, ip_address, user_agent)
+         VALUES ($1, $2, 'ARCA_BATCH_EXPORT', 'ARCA_LSD', 'arca_exports', 'SUCCESS', $3::jsonb, $4, $5)`, [
+                tenantId,
+                ctx.userId,
+                JSON.stringify({
+                    payrollIds,
+                    payrollCount: result.payrolls.length,
+                    sha256Hash: tenantBackupService.sha256(result.buffer),
+                    sizeBytes: result.buffer.length,
+                }),
+                req.ip,
+                req.headers['user-agent'] ?? null,
+            ]);
+            return result;
+        });
+        reply
+            .header('Content-Type', 'application/zip')
+            .header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(bundle.filename)}`);
+        return reply.status(200).send(bundle.buffer);
     });
     // 10. Períodos, Novedades, Liquidaciones, Recibos e Inmutabilidad / LSD ARCA
     app.get('/api/v1/companies/:companyId/payrolls-workspace', async (req, reply) => {

@@ -87,7 +87,7 @@ export declare function approvePayroll(client: pg.PoolClient, ctx: VerifiedSessi
     isImmutable: boolean;
 }>;
 /**
- * Genera y valida la exportación del Libro de Sueldos Digital (ARCA / ex-AFIP) para una liquidación
+ * Genera la exportación LSD y valida el formato fijo de sus registros.
  */
 export declare function generateArcaLibroSueldosExport(client: pg.PoolClient, ctx: VerifiedSessionContext, companyId: string, payrollId: string): Promise<{
     exportId: string;

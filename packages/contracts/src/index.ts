@@ -64,34 +64,6 @@ export const LoginRequestSchema = z.object({
 });
 export type LoginRequestDto = z.infer<typeof LoginRequestSchema>;
 
-export const CreateManagedUserRequestSchema = z.object({
-  firstName: z.string().trim().min(2, 'El nombre debe tener al menos 2 caracteres').max(75),
-  lastName: z.string().trim().min(2, 'El apellido debe tener al menos 2 caracteres').max(75),
-  username: z
-    .string()
-    .trim()
-    .min(3, 'El usuario debe tener al menos 3 caracteres')
-    .max(80)
-    .regex(/^[a-zA-Z0-9._-]+$/, 'El usuario solo puede contener letras, números, punto, guion y guion bajo'),
-  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(200),
-});
-export type CreateManagedUserRequestDto = z.infer<typeof CreateManagedUserRequestSchema>;
-
-export const RegisterWorkspaceUserRequestSchema = CreateManagedUserRequestSchema.extend({
-  workspaceSlug: z.string().regex(/^[a-z0-9-]+$/, 'Espacio de trabajo inválido'),
-});
-export type RegisterWorkspaceUserRequestDto = z.infer<typeof RegisterWorkspaceUserRequestSchema>;
-
-export const WorkspaceMembershipSchema = z.object({
-  membershipId: z.string().uuid(),
-  tenantId: z.string().uuid(),
-  tenantSlug: z.string(),
-  tenantDisplayName: z.string(),
-  roleCode: RoleCodeSchema,
-  roleName: z.string(),
-});
-export type WorkspaceMembershipDto = z.infer<typeof WorkspaceMembershipSchema>;
-
 export const LoginResponseSchema = z.object({
   sessionToken: z.string(),
   expiresAt: z.string(),
@@ -100,16 +72,32 @@ export const LoginResponseSchema = z.object({
     email: z.string().email(),
     fullName: z.string(),
   }),
-  activeTenantId: z.string().uuid().nullable(),
-  requiresTenantSelection: z.boolean(),
-  memberships: z.array(WorkspaceMembershipSchema),
+  hasActiveAccount: z.boolean(),
 });
 export type LoginResponseDto = z.infer<typeof LoginResponseSchema>;
 
-export const SelectWorkspaceRequestSchema = z.object({
-  tenantId: z.string().uuid('Identificador de espacio de trabajo inválido'),
+export const CreateManagedUserRequestSchema = z.object({
+  firstName: z.string().trim().min(1, 'El nombre es obligatorio').max(80),
+  lastName: z.string().trim().min(1, 'El apellido es obligatorio').max(80),
+  username: z
+    .string()
+    .trim()
+    .min(3, 'El usuario debe tener al menos 3 caracteres')
+    .max(30, 'El usuario no puede superar 30 caracteres')
+    .regex(/^[a-zA-Z0-9._-]+$/, 'El usuario solo puede contener letras, números, punto, guion y guion bajo'),
+  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(128),
 });
-export type SelectWorkspaceRequestDto = z.infer<typeof SelectWorkspaceRequestSchema>;
+export type CreateManagedUserRequestDto = z.infer<typeof CreateManagedUserRequestSchema>;
+
+export const RegisterUserRequestSchema = CreateManagedUserRequestSchema
+  .extend({
+    confirmPassword: z.string(),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    message: 'Las contraseñas no coinciden',
+    path: ['confirmPassword'],
+  });
+export type RegisterUserRequestDto = z.infer<typeof RegisterUserRequestSchema>;
 
 // ============================================================================
 // EMPRESAS (FASE B)

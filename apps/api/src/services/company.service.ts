@@ -5,7 +5,20 @@ import {
   type CreateCompanyRequestDto,
   type UpdateCompanyRequestDto,
 } from '@ar-payroll/contracts';
-import { AuthenticationError, type ActivatedSessionContext } from '../db/pool.js';
+import {
+  AuthenticationError,
+  TenantContextRequiredError,
+  type ActivatedSessionContext,
+} from '../db/pool.js';
+
+export class CompanyHasRelatedDataError extends Error {
+  constructor(recordType: string) {
+    super(
+      `No se puede borrar definitivamente la empresa porque tiene datos asociados (${recordType}). Usá «Archivar» para conservar su historial.`,
+    );
+    this.name = 'CompanyHasRelatedDataError';
+  }
+}
 
 export class CompanyService {
   /**
@@ -214,7 +227,7 @@ export class CompanyService {
       [cleanCuit],
     );
     if ((dupCheck.rowCount ?? 0) > 0) {
-      throw new Error(`Ya existe una empresa registrada con el CUIT ${cleanCuit} en este espacio de trabajo.`);
+      throw new Error(`Ya existe una empresa registrada con el CUIT ${cleanCuit} en tu cuenta.`);
     }
 
     const compRes = await client.query<{
@@ -224,8 +237,9 @@ export class CompanyService {
       is_active: boolean;
       updated_at: Date;
     }>(
-      `INSERT INTO public.companies (tenant_id, cuit, current_version, is_active, created_by)
-       VALUES ($1, $2, 1, true, $3)
+      `INSERT INTO public.companies
+         (tenant_id, cuit, current_version, is_active, created_by, owner_user_id)
+       VALUES ($1, $2, 1, true, $3, $3)
        RETURNING id, tenant_id, cuit, is_active, updated_at`,
       [ctx.activeTenantId, cleanCuit, ctx.userId],
     );
@@ -322,6 +336,167 @@ export class CompanyService {
       updatedAt: new Date(comp.updated_at).toISOString(),
       isActive: comp.is_active,
     };
+  }
+
+  async deleteEmptyCompany(
+    client: pg.PoolClient,
+    ctx: ActivatedSessionContext,
+    companyId: string,
+    ipAddress?: string,
+  ) {
+    if (ctx.roleCode === 'VIEWER') {
+      throw new AuthenticationError('El rol VIEWER no tiene permisos para eliminar empresas.', 403);
+    }
+    if (!ctx.activeTenantId) {
+      throw new TenantContextRequiredError();
+    }
+
+    const companyRes = await client.query<{
+      id: string;
+      cuit: string;
+      legal_name: string;
+    }>(
+      `SELECT c.id, c.cuit, cv.legal_name
+       FROM public.companies c
+       JOIN public.company_versions cv
+         ON cv.tenant_id = c.tenant_id
+        AND cv.company_id = c.id
+        AND cv.version = c.current_version
+       WHERE c.tenant_id = $1 AND c.id = $2
+       FOR UPDATE OF c`,
+      [ctx.activeTenantId, companyId],
+    );
+    const company = companyRes.rows[0];
+    if (!company) {
+      return null;
+    }
+
+    const blockerRes = await client.query<{ record_type: string }>(
+      `SELECT record_type
+       FROM (
+         SELECT 'empleados' AS record_type
+         WHERE EXISTS (SELECT 1 FROM public.employees WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'historial de empleados'
+         WHERE EXISTS (SELECT 1 FROM public.employee_versions WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'familiares de empleados'
+         WHERE EXISTS (SELECT 1 FROM public.employee_family_members WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'historial laboral'
+         WHERE EXISTS (SELECT 1 FROM public.employee_employment_history WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'licencias'
+         WHERE EXISTS (SELECT 1 FROM public.employee_leaves WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'documentos'
+         WHERE EXISTS (SELECT 1 FROM public.documents WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'importaciones'
+         WHERE EXISTS (SELECT 1 FROM public.import_staging_batches WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'parámetros de empleados'
+         WHERE EXISTS (SELECT 1 FROM public.employee_custom_parameters WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'períodos de liquidación'
+         WHERE EXISTS (SELECT 1 FROM public.payroll_periods WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'novedades'
+         WHERE EXISTS (SELECT 1 FROM public.payroll_novelties WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'liquidaciones'
+         WHERE EXISTS (SELECT 1 FROM public.payrolls WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'recibos'
+         WHERE EXISTS (SELECT 1 FROM public.payslips WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'versiones de recibos'
+         WHERE EXISTS (SELECT 1 FROM public.payslip_versions WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'detalles de recibos'
+         WHERE EXISTS (
+           SELECT 1
+           FROM public.payroll_items i
+           JOIN public.payslip_versions pv ON pv.tenant_id = i.tenant_id AND pv.id = i.payslip_version_id
+           WHERE pv.tenant_id = $1 AND pv.company_id = $2
+         )
+         UNION ALL
+         SELECT 'deducciones de recibos'
+         WHERE EXISTS (
+           SELECT 1
+           FROM public.payroll_deductions d
+           JOIN public.payslip_versions pv ON pv.tenant_id = d.tenant_id AND pv.id = d.payslip_version_id
+           WHERE pv.tenant_id = $1 AND pv.company_id = $2
+         )
+         UNION ALL
+         SELECT 'contribuciones patronales'
+         WHERE EXISTS (
+           SELECT 1
+           FROM public.employer_contributions ec
+           JOIN public.payslip_versions pv ON pv.tenant_id = ec.tenant_id AND pv.id = ec.payslip_version_id
+           WHERE pv.tenant_id = $1 AND pv.company_id = $2
+         )
+         UNION ALL
+         SELECT 'configuraciones de conceptos ARCA'
+         WHERE EXISTS (SELECT 1 FROM public.arca_concept_mappings WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'exportaciones ARCA'
+         WHERE EXISTS (SELECT 1 FROM public.arca_exports WHERE tenant_id = $1 AND company_id = $2)
+         UNION ALL
+         SELECT 'versiones históricas de la empresa'
+         WHERE EXISTS (
+           SELECT 1 FROM public.company_versions
+           WHERE tenant_id = $1 AND company_id = $2 AND version > 1
+         )
+         UNION ALL
+         SELECT 'sucursales adicionales'
+         WHERE (SELECT count(*) FROM public.company_branches WHERE tenant_id = $1 AND company_id = $2) > 1
+            OR EXISTS (
+              SELECT 1 FROM public.company_branches
+              WHERE tenant_id = $1 AND company_id = $2 AND code <> 'CENTRAL'
+            )
+         UNION ALL
+         SELECT 'convenios adicionales'
+         WHERE (SELECT count(*) FROM public.company_agreements WHERE tenant_id = $1 AND company_id = $2) > 1
+       ) AS related_data
+       LIMIT 1`,
+      [ctx.activeTenantId, companyId],
+    );
+    const blocker = blockerRes.rows[0];
+    if (blocker) {
+      throw new CompanyHasRelatedDataError(blocker.record_type);
+    }
+
+    await client.query(
+      `INSERT INTO public.audit_logs
+         (tenant_id, user_id, action, module, target_table, target_id, outcome, previous_values, ip_address)
+       VALUES ($1, $2, 'COMPANY_PERMANENTLY_DELETED', 'COMPANIES', 'companies', $3, 'SUCCESS', $4::jsonb, $5)`,
+      [
+        ctx.activeTenantId,
+        ctx.userId,
+        company.id,
+        JSON.stringify({ cuit: company.cuit, legalName: company.legal_name }),
+        ipAddress ?? '127.0.0.1',
+      ],
+    );
+    await client.query(
+      'DELETE FROM public.company_agreements WHERE tenant_id = $1 AND company_id = $2',
+      [ctx.activeTenantId, company.id],
+    );
+    await client.query(
+      'DELETE FROM public.company_branches WHERE tenant_id = $1 AND company_id = $2',
+      [ctx.activeTenantId, company.id],
+    );
+    await client.query(
+      'DELETE FROM public.company_versions WHERE tenant_id = $1 AND company_id = $2',
+      [ctx.activeTenantId, company.id],
+    );
+    await client.query(
+      'DELETE FROM public.companies WHERE tenant_id = $1 AND id = $2',
+      [ctx.activeTenantId, company.id],
+    );
+
+    return { id: company.id, cuit: company.cuit, legalName: company.legal_name };
   }
 
   /**

@@ -1,10 +1,11 @@
 import type {
   LoginRequestDto,
   LoginResponseDto,
+  RegisterUserRequestDto,
+  CreateManagedUserRequestDto,
   CompanyDto,
   CreateCompanyRequestDto,
   UpdateCompanyRequestDto,
-  WorkspaceMembershipDto,
   EmployeeGridRowDto,
   CreateEmployeeRequestDto,
   InlineUpdateEmployeeRequestDto,
@@ -13,7 +14,6 @@ import type {
   UpdateStagingRowRequestDto,
   ConfirmImportBatchRequestDto,
   CreateVacationRequestDto,
-  CreateManagedUserRequestDto,
 } from '@ar-payroll/contracts';
 import { getSessionTokenSecure } from './credentialStore.js';
 
@@ -353,6 +353,44 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   return payload as T;
 }
 
+async function apiDownload(
+  path: string,
+  options: RequestInit = {},
+): Promise<{ blob: Blob; filename: string | null }> {
+  const token = await getSessionTokenSecure();
+  const headers = new Headers(options.headers ?? {});
+  if (options.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    const message =
+      typeof payload?.message === 'string'
+        ? payload.message
+        : `Error HTTP ${response.status}`;
+    throw new Error(message);
+  }
+
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const filenameMatch = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  return {
+    blob: await response.blob(),
+    filename: filenameMatch ? decodeURIComponent(filenameMatch[1]) : null,
+  };
+}
+
+export function saveDownloadedFile(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const desktopApiClient = {
   getHealth: () =>
     apiRequest<{
@@ -371,23 +409,19 @@ export const desktopApiClient = {
       body: JSON.stringify(body),
     }),
 
-  selectWorkspace: (tenantId: string) =>
-    apiRequest<{ activeTenantId: string; roleCode: string }>('/api/v1/auth/select-workspace', {
+  registerUser: (input: RegisterUserRequestDto) =>
+    apiRequest<{ status: 'ACTIVE'; message: string }>('/api/v1/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ tenantId }),
+      body: JSON.stringify(input),
     }),
 
   getMe: () =>
     apiRequest<{
       user: { id: string; email: string; fullName: string };
-      activeTenantId: string | null;
+      hasActiveAccount: boolean;
       roleCode: string | null;
-      requiresTenantSelection: boolean;
-      memberships: WorkspaceMembershipDto[];
       rlsContext: {
         current_db_user: string;
-        verified_tenant_id: string | null;
-        verified_user_id: string | null;
       };
     }>('/api/v1/auth/me'),
 
@@ -409,35 +443,32 @@ export const desktopApiClient = {
       }>;
     }>('/api/v1/users'),
 
-  createManagedUser: (body: CreateManagedUserRequestDto) =>
-    apiRequest<{ user: { user_id: string; username: string; full_name: string; tenant_id: string } }>(
-      '/api/v1/users',
-      {
-        method: 'POST',
-        body: JSON.stringify(body),
-      },
-    ),
-
-  registerWorkspaceUser: (body: {
-    workspaceSlug: string;
-    firstName: string;
-    lastName: string;
-    username: string;
-    password: string;
-  }) =>
-    apiRequest<{ user: { user_id: string; username: string; full_name: string; tenant_id: string } }>(
-      '/api/v1/auth/register',
-      {
-        method: 'POST',
-        body: JSON.stringify(body),
-      },
-    ),
+  createManagedUser: (input: CreateManagedUserRequestDto) =>
+    apiRequest<{
+      user: {
+        id: string;
+        username: string;
+        full_name: string;
+        tenant_id: string;
+      };
+    }>('/api/v1/users', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
 
   removeManagedUser: (userId: string) =>
     apiRequest<{ user: { removed_user_id: string; user_status: string } }>(
       `/api/v1/users/${userId}`,
       { method: 'DELETE' },
     ),
+
+  approveManagedUser: (userId: string) =>
+    apiRequest<{
+      user: { approved_user_id: string; membership_status: string };
+    }>(`/api/v1/users/${userId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
 
   getDashboardSummary: () =>
     apiRequest<{
@@ -468,6 +499,11 @@ export const desktopApiClient = {
     apiRequest<{ company: CompanyDto }>(`/api/v1/companies/${companyId}`, {
       method: 'PATCH',
       body: JSON.stringify(body),
+    }),
+
+  deleteCompany: (companyId: string) =>
+    apiRequest<{ deleted: boolean }>(`/api/v1/companies/${companyId}`, {
+      method: 'DELETE',
     }),
 
   listEmployees: (companyId: string) =>
@@ -648,6 +684,57 @@ export const desktopApiClient = {
         created_at: string;
       }>;
     }>('/api/v1/audit-logs'),
+
+  listExcelBackups: () =>
+    apiRequest<{
+      backups: Array<{
+        id: string;
+        file_name: string;
+        mime_type: string;
+        size_bytes: string;
+        sha256_hash: string;
+        status: string;
+        created_at: string;
+      }>;
+    }>('/api/v1/backups/excel'),
+
+  createExcelBackup: () =>
+    apiRequest<{
+      backup: {
+        id: string;
+        file_name: string;
+        mime_type: string;
+        size_bytes: string;
+        sha256_hash: string;
+        status: string;
+        created_at: string;
+      };
+    }>('/api/v1/backups/excel', { method: 'POST', body: JSON.stringify({}) }),
+
+  downloadExcelBackup: (backupId: string) =>
+    apiDownload(`/api/v1/backups/excel/${backupId}/download`),
+
+  listArcaExportablePayrolls: () =>
+    apiRequest<{
+      payrolls: Array<{
+        id: string;
+        company_id: string;
+        company_name: string;
+        company_cuit: string;
+        period_code: string;
+        liquidation_modality: string;
+        status: string;
+        version: number;
+        employees_count: number;
+        arca_sequence_number: number;
+      }>;
+    }>('/api/v1/arca/exportable-payrolls'),
+
+  downloadArcaBundle: (payrollIds: string[]) =>
+    apiDownload('/api/v1/arca/export-bundle', {
+      method: 'POST',
+      body: JSON.stringify({ payrollIds }),
+    }),
 
   getPayrollWorkspace: (companyId: string) =>
     apiRequest<CompanyPayrollWorkspaceDto>(

@@ -1,6 +1,9 @@
 import type pg from 'pg';
 import { type CreateCompanyRequestDto, type UpdateCompanyRequestDto } from '@ar-payroll/contracts';
 import { type ActivatedSessionContext } from '../db/pool.js';
+export declare class CompanyHasRelatedDataError extends Error {
+    constructor(recordType: string);
+}
 export declare class CompanyService {
     /**
      * Lista todas las empresas del tenant activo con conteo de empleados, domicilio y fecha de última modificación.
@@ -90,6 +93,11 @@ export declare class CompanyService {
         updatedAt: string;
         isActive: boolean;
     }>;
+    deleteEmptyCompany(client: pg.PoolClient, ctx: ActivatedSessionContext, companyId: string, ipAddress?: string): Promise<{
+        id: string;
+        cuit: string;
+        legalName: string;
+    } | null>;
     /**
      * Actualiza los datos de una empresa generando una nueva versión histórica en company_versions
      * o archivando/activando su estado operativo.

@@ -94,7 +94,7 @@ async function main() {
        VALUES
          ($1, $3, $6, 'ACTIVE', true),
          ($2, $4, $6, 'ACTIVE', true),
-         ($1, $5, $7, 'ACTIVE', false),
+         ($1, $5, $7, 'ACTIVE', true),
          ($2, $5, $7, 'ACTIVE', false)
        ON CONFLICT (tenant_id, user_id) DO UPDATE SET role_id = EXCLUDED.role_id, status = 'ACTIVE', is_default = EXCLUDED.is_default`,
       [
@@ -230,8 +230,9 @@ async function main() {
     // 7. Empresas iniciales aisladas por Tenant
     // 7.1 Tenant A (Papá): ARRIETA JORGE Y COMBINA ALDO JAVIER S.H. (CUIT 30698448411)
     await client.query(
-      `INSERT INTO public.companies (id, tenant_id, cuit, current_version, is_active, created_by)
-       VALUES ($1, $2, '30698448411', 1, true, $3)
+      `INSERT INTO public.companies
+         (id, tenant_id, cuit, current_version, is_active, created_by, owner_user_id)
+       VALUES ($1, $2, '30698448411', 1, true, $3, $3)
        ON CONFLICT (id) DO NOTHING`,
       [SEED_IDS.COMPANY_A_COMBINA, SEED_IDS.TENANT_A, SEED_IDS.USER_A],
     );
@@ -444,8 +445,9 @@ async function main() {
 
     // 7.2 Tenant B (Socio): METALÚRGICA DEL SUR S.R.L. (CUIT 30712345679)
     await client.query(
-      `INSERT INTO public.companies (id, tenant_id, cuit, current_version, is_active, created_by)
-       VALUES ($1, $2, '30712345679', 1, true, $3)
+      `INSERT INTO public.companies
+         (id, tenant_id, cuit, current_version, is_active, created_by, owner_user_id)
+       VALUES ($1, $2, '30712345679', 1, true, $3, $3)
        ON CONFLICT (id) DO NOTHING`,
       [SEED_IDS.COMPANY_B_SOCIO, SEED_IDS.TENANT_B, SEED_IDS.USER_B],
     );

@@ -167,7 +167,7 @@ export class ImportService {
               keyValue: cleanCuit,
               resolution: defaultResolution,
             };
-            warnings.push(`Ya existe una empresa con CUIT ${cleanCuit} en el espacio de trabajo.`);
+            warnings.push(`Ya existe una empresa con CUIT ${cleanCuit} en tu cuenta.`);
           }
         }
       }
@@ -349,7 +349,7 @@ export class ImportService {
       );
       if (compCheck.rowCount === 0) {
         throw new AuthenticationError(
-          'La empresa indicada no existe o no pertenece al espacio de trabajo activo.',
+          'La empresa indicada no existe en tu cuenta.',
           403,
         );
       }

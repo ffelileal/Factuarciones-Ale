@@ -163,7 +163,7 @@ export class EmployeeService {
         // Verificar que la empresa pertenezca al tenant activo y obtener o crear su sucursal CENTRAL
         const compCheck = await client.query(`SELECT id FROM public.companies WHERE id = $1`, [companyId]);
         if (compCheck.rowCount === 0) {
-            throw new Error('La empresa seleccionada no existe en el espacio de trabajo activo.');
+            throw new Error('La empresa seleccionada no existe en tu cuenta.');
         }
         let branchRes = await client.query(`SELECT id FROM public.company_branches WHERE company_id = $1 ORDER BY created_at ASC LIMIT 1`, [companyId]);
         if (branchRes.rowCount === 0) {

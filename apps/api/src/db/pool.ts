@@ -52,7 +52,7 @@ export class AuthenticationError extends Error {
 
 export class TenantContextRequiredError extends Error {
   public readonly statusCode = 403;
-  constructor(message = 'La operación requiere un espacio de trabajo (tenant) activo seleccionado en la sesión.') {
+  constructor(message = 'La operación requiere una cuenta activa.') {
     super(message);
     this.name = 'TenantContextRequiredError';
   }

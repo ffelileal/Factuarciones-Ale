@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type {
   CompanyDto,
   EmployeeGridRowDto,
-  WorkspaceMembershipDto,
 } from '@ar-payroll/contracts';
 import {
   desktopApiClient,
@@ -18,6 +17,8 @@ import { EmployeeDossierModal } from './components/EmployeeDossierModal.js';
 import { ImportWizardModal } from './components/ImportWizardModal.js';
 import { CompanyPayrollsWorkspace } from './components/CompanyPayrollsWorkspace.js';
 import { VacationWorkspace } from './components/VacationWorkspace.js';
+import { BackupWorkspace } from './components/BackupWorkspace.js';
+import { ArcaBatchWorkspace } from './components/ArcaBatchWorkspace.js';
 
 type MainSection =
   | 'DASHBOARD'
@@ -27,6 +28,8 @@ type MainSection =
   | 'DOCUMENTS'
   | 'REPORTS'
   | 'AUDIT'
+  | 'ARCA_BATCH'
+  | 'BACKUPS'
   | 'USERS';
 
 type CompanyTab =
@@ -47,6 +50,8 @@ const SIDEBAR_SECTIONS: Array<{ id: MainSection; icon: string; label: string }> 
     { id: 'DOCUMENTS', icon: '📁', label: 'Documentos' },
     { id: 'REPORTS', icon: '📊', label: 'Reportes' },
     { id: 'AUDIT', icon: '🕘', label: 'Actividad' },
+    { id: 'ARCA_BATCH', icon: '📄', label: 'ARCA LSD' },
+    { id: 'BACKUPS', icon: '💾', label: 'Copias de seguridad' },
     { id: 'USERS', icon: '👥', label: 'Usuarios' },
   ];
 
@@ -64,8 +69,12 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   AUTH_LOGIN_SUCCESS: 'Inicio de sesión',
   AUTH_LOGOUT: 'Cierre de sesión',
   AUTH_REVOKE_ALL_SESSIONS: 'Cierre de todas las sesiones',
-  TENANT_SWITCH_SUCCESS: 'Cambio de espacio de trabajo',
-  TENANT_SWITCH_DENIED: 'Cambio de espacio rechazado',
+  USER_INVITATION_CREATED: 'Invitación de usuario creada',
+  USER_REGISTRATION_REQUESTED: 'Solicitud de acceso recibida',
+  USER_REGISTRATION_APPROVED: 'Acceso de usuario aprobado',
+  USER_REGISTRATION_REJECTED: 'Solicitud de acceso rechazada',
+  TENANT_SWITCH_SUCCESS: 'Cambio de cuenta',
+  TENANT_SWITCH_DENIED: 'Cambio de cuenta rechazado',
   COMPANY_CREATE: 'Alta de empresa',
   COMPANY_UPDATE: 'Modificación de empresa',
   COMPANY_ARCHIVE: 'Empresa archivada',
@@ -96,18 +105,6 @@ function formatCuit(raw: string): string {
   return d.length === 11 ? `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}` : raw;
 }
 
-function formatDateTime(raw: string | Date): string {
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return String(raw);
-  return d.toLocaleString('es-AR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   ARCA_LSD_TXT: 'Libro de Sueldos (TXT)',
   IMPORT_SOURCE_EXCEL: 'Planilla Excel',
@@ -122,25 +119,25 @@ export function App() {
   // Auth state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
-  const [registrationWorkspace, setRegistrationWorkspace] = useState<string | null>(null);
+  const [showRegistration, setShowRegistration] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [registrationNotice, setRegistrationNotice] = useState<string | null>(null);
   const [registrationForm, setRegistrationForm] = useState({
     firstName: '',
     lastName: '',
     username: '',
     password: '',
+    confirmPassword: '',
   });
   const [user, setUser] = useState<{
     id: string;
     email: string;
     fullName: string;
   } | null>(null);
-  const [activeTenantId, setActiveTenantId] = useState<string | null>(null);
+  const [hasActiveAccount, setHasActiveAccount] = useState(false);
   const [roleCode, setRoleCode] = useState<string | null>(null);
-  const [memberships, setMemberships] = useState<WorkspaceMembershipDto[]>([]);
   const [rlsInfo, setRlsInfo] = useState<{
     current_db_user: string;
-    verified_tenant_id: string | null;
   } | null>(null);
 
   // Navigation state
@@ -209,13 +206,6 @@ export function App() {
       created_at: string;
     }>
   >([]);
-  const [showManagedUserModal, setShowManagedUserModal] = useState(false);
-  const [managedUserForm, setManagedUserForm] = useState({
-    firstName: '',
-    lastName: '',
-    username: '',
-    password: '',
-  });
   const [dashboardSummary, setDashboardSummary] = useState<{
     companiesCount: number;
     activeCompaniesCount: number;
@@ -238,6 +228,15 @@ export function App() {
   // Modals state
   const [showCompanyModal, setShowCompanyModal] = useState(false);
   const [editingCompany, setEditingCompany] = useState<CompanyDto | null>(null);
+  const [showManagedUserModal, setShowManagedUserModal] = useState(false);
+  const [creatingManagedUser, setCreatingManagedUser] = useState(false);
+  const [managedUserNotice, setManagedUserNotice] = useState<string | null>(null);
+  const [managedUserForm, setManagedUserForm] = useState({
+    firstName: '',
+    lastName: '',
+    username: '',
+    password: '',
+  });
   const [compForm, setCompForm] = useState({
     cuit: '',
     legalName: '',
@@ -269,9 +268,8 @@ export function App() {
       ]);
 
     setUser(me.user);
-    setActiveTenantId(me.activeTenantId);
+    setHasActiveAccount(me.hasActiveAccount);
     setRoleCode(me.roleCode);
-    setMemberships(me.memberships);
     setRlsInfo(me.rlsContext);
     setCompanies(compRes.companies);
     setCategories(catRes.categories);
@@ -305,16 +303,65 @@ export function App() {
     setCompanyEmployees(empRes.employees);
   };
 
+  const clearTenantPrivateData = () => {
+    setCompanies([]);
+    setSelectedCompanyDetail(null);
+    setCompanyEmployees([]);
+    setCategories([]);
+    setCbas([]);
+    setDocumentsList([]);
+    setAuditLogs([]);
+    setManagedUsers([]);
+    setDashboardSummary(null);
+    setSelectedCompanyId(null);
+    setActiveSection('DASHBOARD');
+    setActiveCompanyTab('EMPLOYEES');
+    setMobileMenuOpen(false);
+    setShowCompanyModal(false);
+    setShowManagedUserModal(false);
+    setEditingCompany(null);
+    setManagedUserNotice(null);
+    setManagedUserForm({
+      firstName: '',
+      lastName: '',
+      username: '',
+      password: '',
+    });
+    setDossierTarget(null);
+    setImportModalTarget(null);
+    setCompForm({
+      cuit: '',
+      legalName: '',
+      tradeName: '',
+      fiscalAddress: '',
+      locality: 'Trenque Lauquen',
+      province: 'Buenos Aires',
+      primaryActivity: 'Industria Metalúrgica',
+    });
+    setCompanySearch('');
+    setCompanyStatusFilter('ALL');
+  };
+
+  const clearPrivateState = () => {
+    clearTenantPrivateData();
+    setUser(null);
+    setHasActiveAccount(false);
+    setRoleCode(null);
+    setRlsInfo(null);
+    setError(null);
+    setEmail('');
+    setPassword('');
+  };
+
   useEffect(() => {
     (async () => {
       try {
         const me = await desktopApiClient.getMe();
         setUser(me.user);
-        setActiveTenantId(me.activeTenantId);
+        setHasActiveAccount(me.hasActiveAccount);
         setRoleCode(me.roleCode);
-        setMemberships(me.memberships);
         setRlsInfo(me.rlsContext);
-        if (me.activeTenantId) {
+        if (me.hasActiveAccount) {
           await loadWorkspaceData(null);
         }
       } catch {
@@ -337,9 +384,8 @@ export function App() {
       });
       await saveSessionTokenSecure(res.sessionToken);
       setUser(res.user);
-      setActiveTenantId(res.activeTenantId);
-      setMemberships(res.memberships);
-      if (res.activeTenantId) {
+      setHasActiveAccount(res.hasActiveAccount);
+      if (res.hasActiveAccount) {
         await loadWorkspaceData(null);
       }
     } catch (err) {
@@ -351,38 +397,59 @@ export function App() {
     }
   };
 
-  const handleWorkspaceRegistration = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRegister = async (event: React.FormEvent) => {
+    event.preventDefault();
     setError(null);
+    setRegistrationNotice(null);
+    setRegistering(true);
     try {
-      await desktopApiClient.registerWorkspaceUser({
-        ...registrationForm,
-        workspaceSlug: registrationWorkspace ?? '',
-      });
-      setEmail(registrationForm.username);
-      setPassword('');
-      setRegistrationForm({ firstName: '', lastName: '', username: '', password: '' });
-      setRegistrationWorkspace(null);
-      setError('Usuario creado. Ahora ingresá con tu usuario y contraseña.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo completar el registro');
+      const response = await desktopApiClient.registerUser(registrationForm);
+      setRegistrationNotice(response.message);
+      setRegistrationForm((current) => ({
+        ...current,
+        firstName: '',
+        lastName: '',
+        username: '',
+        password: '',
+        confirmPassword: '',
+      }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo enviar la solicitud.');
+    } finally {
+      setRegistering(false);
     }
   };
 
-  const handleSelectWorkspace = async (tenantId: string) => {
+  const handleApproveManagedUser = async (managedUser: {
+    id: string;
+    full_name: string;
+  }) => {
+    if (!window.confirm(`¿Aprobar la solicitud de ${managedUser.full_name}?`)) return;
+    setError(null);
+    setManagedUserNotice(null);
+    try {
+      await desktopApiClient.approveManagedUser(managedUser.id);
+      await loadWorkspaceData();
+      setManagedUserNotice(`Se aprobó el acceso de ${managedUser.full_name}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo aprobar la solicitud.');
+    }
+  };
+
+  const handleRefreshAccessStatus = async () => {
     setError(null);
     setLoading(true);
     try {
-      await desktopApiClient.selectWorkspace(tenantId);
-      setSelectedCompanyId(null);
-      setSelectedCompanyDetail(null);
-      await loadWorkspaceData(null);
+      const me = await desktopApiClient.getMe();
+      setUser(me.user);
+      setHasActiveAccount(me.hasActiveAccount);
+      setRoleCode(me.roleCode);
+      setRlsInfo(me.rlsContext);
+      if (me.hasActiveAccount) {
+        await loadWorkspaceData(null);
+      }
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Error al cambiar espacio de trabajo'
-      );
+      setError(err instanceof Error ? err.message : 'No se pudo verificar el estado del acceso');
     } finally {
       setLoading(false);
     }
@@ -395,45 +462,64 @@ export function App() {
       // Ignore
     }
     await clearSessionTokenSecure();
-    setUser(null);
-    setActiveTenantId(null);
-    setSelectedCompanyId(null);
-    setSelectedCompanyDetail(null);
-    setCompanies([]);
-    setManagedUsers([]);
-  };
-
-  const handleCreateManagedUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    try {
-      await desktopApiClient.createManagedUser(managedUserForm);
-      setManagedUserForm({ firstName: '', lastName: '', username: '', password: '' });
-      setShowManagedUserModal(false);
-      await loadWorkspaceData();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Error al dar de alta el usuario';
-      if (message.toLowerCase().includes('sesión') || message.toLowerCase().includes('session')) {
-        await clearSessionTokenSecure();
-        setUser(null);
-        setActiveTenantId(null);
-        setMemberships([]);
-      }
-      setError(message);
-    }
+    clearPrivateState();
   };
 
   const handleRemoveManagedUser = async (managedUser: {
     id: string;
     full_name: string;
+    status?: string;
   }) => {
-    if (!window.confirm(`¿Eliminar el acceso de ${managedUser.full_name}?`)) return;
+    const isPending = managedUser.status === 'PENDING';
+    const action = isPending ? 'Rechazar la solicitud de' : 'Eliminar el acceso de';
+    if (!window.confirm(`¿${action} ${managedUser.full_name}?`)) return;
     setError(null);
+    setManagedUserNotice(null);
     try {
       await desktopApiClient.removeManagedUser(managedUser.id);
       await loadWorkspaceData();
+      setManagedUserNotice(
+        isPending
+          ? `Se rechazó la solicitud de ${managedUser.full_name}.`
+          : `Se eliminó el acceso de ${managedUser.full_name}.`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al eliminar el usuario');
+    }
+  };
+
+  const closeManagedUserModal = () => {
+    setShowManagedUserModal(false);
+    setManagedUserForm({
+      firstName: '',
+      lastName: '',
+      username: '',
+      password: '',
+    });
+  };
+
+  const handleCreateManagedUser = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setManagedUserNotice(null);
+    setError(null);
+    setCreatingManagedUser(true);
+    try {
+      await desktopApiClient.createManagedUser(managedUserForm);
+      closeManagedUserModal();
+      setManagedUserNotice('La cuenta se creó con sus propios datos privados.');
+      try {
+        await loadWorkspaceData();
+      } catch (cause) {
+        setError(
+          cause instanceof Error
+            ? `La cuenta se creó, pero no se pudo actualizar la pantalla: ${cause.message}`
+            : 'La cuenta se creó, pero no se pudo actualizar la pantalla.',
+        );
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo crear el usuario.');
+    } finally {
+      setCreatingManagedUser(false);
     }
   };
 
@@ -514,6 +600,26 @@ export function App() {
     }
   };
 
+  const handleDeleteCompany = async (comp: CompanyDto) => {
+    const confirmed = window.confirm(
+      `¿Eliminar definitivamente "${comp.legalName}" (CUIT ${comp.cuit})?\n\nSolo se pueden borrar empresas vacías, sin datos asociados. La operación es irreversible; si tiene información, usá «Archivar».`,
+    );
+    if (!confirmed) return;
+
+    setError(null);
+    try {
+      await desktopApiClient.deleteCompany(comp.id);
+      setSelectedCompanyId((selectedId) =>
+        selectedId === comp.id ? null : selectedId,
+      );
+      await loadWorkspaceData();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Error al eliminar empresa',
+      );
+    }
+  };
+
   const filteredCompanies = useMemo(() => {
     const q = companySearch.trim().toLowerCase();
     const list = companies.filter((c) => {
@@ -577,109 +683,165 @@ export function App() {
       <div className="login-screen">
         <div className="login-card">
           <div className="brand-badge">AR-PAYROLL · ESTUDIO CONTABLE</div>
-          <h2>Ingreso al Sistema de Liquidación y Personal</h2>
-          <p className="text-muted">
-            Aplicación web segura con PostgreSQL 16 y sesiones protegidas en el navegador.
-          </p>
-
-          {error && <div className="alert-error">{error}</div>}
-
-          <div className="btn-row" style={{ marginBottom: '1rem' }}>
-            <button
-              type="button"
-              className={`btn ${authMode === 'LOGIN' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => {
-                setAuthMode('LOGIN');
-                setRegistrationWorkspace(null);
-                setError(null);
-              }}
-            >
-              Iniciar sesión
-            </button>
-            <button
-              type="button"
-              className={`btn ${authMode === 'REGISTER' ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => {
-                setAuthMode('REGISTER');
-                setError(null);
-              }}
-            >
-              Registrarse
-            </button>
+          <div className="login-heading">
+            <h2>{showRegistration ? 'Crear cuenta' : 'Ingreso al sistema'}</h2>
+            <p className="text-muted">
+              {showRegistration
+                ? 'Creá tu cuenta privada para administrar tus clientes.'
+                : 'Gestión de personal y liquidación de sueldos.'}
+            </p>
           </div>
 
-          {authMode === 'REGISTER' && !registrationWorkspace ? (
-            <div>
-              <div className="btn-row">
-                <button type="button" className="btn btn-secondary" onClick={() => setRegistrationWorkspace('estudio-papa')}>
-                  CR. Alejandro Leal
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={() => setRegistrationWorkspace('estudio-socio')}>
-                  CR. Jorge Lopez
-                </button>
+          {error && <div className="alert-error" role="alert">{error}</div>}
+          {registrationNotice && (
+            <div className="alert alert-success" role="status">{registrationNotice}</div>
+          )}
+
+          {showRegistration ? (
+            <form onSubmit={(event) => void handleRegister(event)}>
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label htmlFor="registration-first-name">Nombre</label>
+                  <input
+                    id="registration-first-name"
+                    autoComplete="given-name"
+                    value={registrationForm.firstName}
+                    onChange={(event) => setRegistrationForm({ ...registrationForm, firstName: event.target.value })}
+                    required
+                    maxLength={80}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="registration-last-name">Apellido</label>
+                  <input
+                    id="registration-last-name"
+                    autoComplete="family-name"
+                    value={registrationForm.lastName}
+                    onChange={(event) => setRegistrationForm({ ...registrationForm, lastName: event.target.value })}
+                    required
+                    maxLength={80}
+                  />
+                </div>
               </div>
-            </div>
-          ) : authMode === 'REGISTER' && registrationWorkspace ? (
-            <form onSubmit={(e) => void handleWorkspaceRegistration(e)}>
-              <p className="text-muted">
-                Registro para {registrationWorkspace === 'estudio-papa' ? 'CR. Alejandro Leal' : 'CR. Jorge Lopez'}.
-              </p>
               <div className="form-group">
-                <label>Nombre</label>
-                <input value={registrationForm.firstName} onChange={(e) => setRegistrationForm({ ...registrationForm, firstName: e.target.value })} required />
+                <label htmlFor="registration-username">Usuario</label>
+                <input
+                  id="registration-username"
+                  autoComplete="username"
+                  value={registrationForm.username}
+                  onChange={(event) => setRegistrationForm({ ...registrationForm, username: event.target.value })}
+                  required
+                  minLength={3}
+                  maxLength={30}
+                  pattern="[A-Za-z0-9._-]+"
+                />
               </div>
-              <div className="form-group">
-                <label>Apellido</label>
-                <input value={registrationForm.lastName} onChange={(e) => setRegistrationForm({ ...registrationForm, lastName: e.target.value })} required />
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label htmlFor="registration-password">Contraseña</label>
+                  <input
+                    id="registration-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={registrationForm.password}
+                    onChange={(event) => setRegistrationForm({ ...registrationForm, password: event.target.value })}
+                    required
+                    minLength={8}
+                    maxLength={128}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="registration-confirm-password">Confirmar contraseña</label>
+                  <input
+                    id="registration-confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={registrationForm.confirmPassword}
+                    onChange={(event) => setRegistrationForm({ ...registrationForm, confirmPassword: event.target.value })}
+                    required
+                    minLength={8}
+                    maxLength={128}
+                  />
+                </div>
               </div>
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                disabled={registering}
+              >
+                {registering ? 'Creando cuenta…' : 'Crear cuenta'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={(event) => void handleLogin(event)}>
               <div className="form-group">
-                <label>Usuario</label>
-                <input value={registrationForm.username} onChange={(e) => setRegistrationForm({ ...registrationForm, username: e.target.value })} pattern="[a-zA-Z0-9._-]+" required />
+                <label>Usuario o correo electrónico</label>
+                <input
+                  type="text"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                />
               </div>
               <div className="form-group">
                 <label>Contraseña</label>
-                <input type="password" minLength={8} value={registrationForm.password} onChange={(e) => setRegistrationForm({ ...registrationForm, password: e.target.value })} required />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
               </div>
-              <div className="btn-row">
-                <button type="button" className="btn btn-secondary" onClick={() => setRegistrationWorkspace(null)}>Volver</button>
-                <button type="submit" className="btn btn-primary">Registrarme</button>
-              </div>
+              <button type="submit" className="btn btn-primary btn-block">
+                Iniciar sesión segura
+              </button>
             </form>
-          ) : (
-          <form onSubmit={(e) => void handleLogin(e)}>
-            <div className="form-group">
-              <label>Usuario o correo electrónico</label>
-              <input
-                type="text"
-                autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label>Contraseña</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            <button type="submit" className="btn btn-primary btn-block">
-              Iniciar sesión segura
-            </button>
-          </form>
           )}
-
+          <button
+            type="button"
+            className="btn btn-secondary btn-block"
+            onClick={() => {
+              setShowRegistration((current) => !current);
+              setRegistrationNotice(null);
+              setError(null);
+            }}
+          >
+            {showRegistration ? 'Volver al inicio de sesión' : 'Crear una cuenta'}
+          </button>
         </div>
       </div>
     );
   }
 
-  const activeMembership = memberships.find(
-    (m) => m.tenantId === activeTenantId
-  );
+  if (!hasActiveAccount) {
+    return (
+      <div className="login-screen">
+        <div className="login-card">
+          <div className="brand-badge">AR-PAYROLL · ACCESO SEGURO</div>
+          <h2>Acceso pendiente</h2>
+          <p className="text-muted">
+            Esta cuenta todavía no tiene acceso activo. Verificá el estado de tu cuenta o contactá al administrador.
+          </p>
+          {error && <div className="alert-error" role="alert">{error}</div>}
+          <button
+            type="button"
+            className="btn btn-secondary btn-block"
+            onClick={() => void handleRefreshAccessStatus()}
+          >
+            Verificar estado de acceso
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-block"
+            onClick={() => void handleLogout()}
+          >
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`app-layout${mobileMenuOpen ? ' mobile-menu-open' : ''}`}>
@@ -709,7 +871,10 @@ export function App() {
         </div>
 
         <nav className="sidebar-nav">
-          {SIDEBAR_SECTIONS.filter((sec) => sec.id !== 'USERS' || roleCode === 'OWNER').map((sec) => (
+          {SIDEBAR_SECTIONS.filter((sec) =>
+            (sec.id !== 'USERS' || roleCode === 'OWNER') &&
+            (sec.id !== 'BACKUPS' || roleCode === 'OWNER')
+          ).map((sec) => (
             <button
               key={sec.id}
               className={`sidebar-link ${
@@ -736,19 +901,6 @@ export function App() {
               {user.email} ({roleCode})
             </span>
           </div>
-          {memberships.length > 1 && (
-            <select
-              value={activeTenantId ?? ''}
-              onChange={(e) => void handleSelectWorkspace(e.target.value)}
-              style={{ marginTop: '0.4rem', width: '100%' }}
-            >
-              {memberships.map((m) => (
-                <option key={m.tenantId} value={m.tenantId}>
-                  {m.tenantDisplayName}
-                </option>
-              ))}
-            </select>
-          )}
           <button
             className="btn btn-secondary btn-sm btn-block"
             style={{ marginTop: '0.5rem' }}
@@ -780,7 +932,7 @@ export function App() {
                 setSelectedCompanyId(null);
               }}
             >
-              🏢 {activeMembership?.tenantDisplayName ?? 'Instalación local'}
+              🏢 Mis clientes
             </span>
             <span className="breadcrumb-sep">→</span>
             <span
@@ -840,8 +992,7 @@ export function App() {
                 <div>
                   <h2>1. Panel Principal del Estudio</h2>
                   <p className="text-muted">
-                    Resumen operativo en tiempo real de su instalación local (`
-                    {activeMembership?.tenantDisplayName}`).
+                    Resumen privado de tus clientes y liquidaciones.
                   </p>
                 </div>
                 <div className="btn-row">
@@ -913,7 +1064,7 @@ export function App() {
               </div>
 
               <h3 style={{ marginTop: '1.25rem', marginBottom: '0.5rem' }}>
-                Acceso rápido a Empresas del Espacio de Trabajo
+                Acceso rápido a tus clientes
               </h3>
               <div className="spreadsheet-container">
                 <table className="spreadsheet-table">
@@ -975,7 +1126,7 @@ export function App() {
             <div className="section-container">
               <div className="section-header">
                 <div>
-                  <h2>2. Empresas del Espacio de Trabajo</h2>
+                  <h2>2. Mis clientes</h2>
                   <p className="text-muted">
                     Seleccione una empresa para abrir su planilla tipo Excel de empleados, convenios, novedades y liquidaciones.
                   </p>
@@ -1061,7 +1212,7 @@ export function App() {
                             : '▼'
                           : ''}
                       </th>
-                      <th>Acciones</th>
+                      <th className="company-actions-heading">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1102,8 +1253,8 @@ export function App() {
                           <td className="mono">
                             {(comp.updatedAt ?? '').slice(0, 10)}
                           </td>
-                          <td>
-                            <div className="btn-row">
+                          <td className="company-actions-cell">
+                            <div className="company-actions">
                               <button
                                 className="btn btn-primary btn-xs"
                                 onClick={() => {
@@ -1127,6 +1278,14 @@ export function App() {
                               >
                                 {comp.isActive ? 'Archivar' : 'Activar'}
                               </button>
+                              {roleCode !== 'VIEWER' && (
+                                <button
+                                  className="btn btn-danger btn-xs"
+                                  onClick={() => void handleDeleteCompany(comp)}
+                                >
+                                  Eliminar
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1530,10 +1689,9 @@ export function App() {
             <div className="section-container">
               <div className="section-header">
                 <div>
-                  <h2>6. Auditoría y Seguridad Multi-Tenant (`audit_logs`)</h2>
+                  <h2>6. Auditoría y seguridad</h2>
                   <p className="text-muted">
-                    Registro inmutable de todas las altas, ediciones en línea, acciones masivas e importaciones confirmadas en la instalación local `
-                    {activeTenantId}`.
+                    Registro de actividad de tu cuenta.
                   </p>
                 </div>
               </div>
@@ -1574,23 +1732,37 @@ export function App() {
             </div>
           )}
 
+          {activeSection === 'ARCA_BATCH' && (
+            <ArcaBatchWorkspace roleCode={roleCode} />
+          )}
+
+          {activeSection === 'BACKUPS' && roleCode === 'OWNER' && (
+            <BackupWorkspace roleCode={roleCode} />
+          )}
+
           {activeSection === 'USERS' && roleCode === 'OWNER' && (
             <div className="section-container">
               <div className="section-header">
                 <div>
-                  <h2>7. Usuarios del espacio</h2>
+                  <h2>7. Usuarios de la cuenta</h2>
                   <p className="text-muted">
-                    Alta de usuarios para la instalación local.
-                    El usuario creado podrá iniciar sesión con su nombre de usuario.
+                    Cada usuario solo puede consultar y administrar sus propios clientes.
                   </p>
                 </div>
                 <button
+                  type="button"
                   className="btn btn-primary"
-                  onClick={() => setShowManagedUserModal(true)}
+                  onClick={() => {
+                    setManagedUserNotice(null);
+                    setShowManagedUserModal(true);
+                  }}
                 >
-                  + Dar de alta usuario
+                  Crear usuario
                 </button>
               </div>
+              {managedUserNotice && (
+                <div className="alert alert-success" role="status">{managedUserNotice}</div>
+              )}
               <div className="spreadsheet-container">
                 <table className="spreadsheet-table">
                   <thead>
@@ -1607,22 +1779,42 @@ export function App() {
                       <tr key={managedUser.id}>
                         <td>{managedUser.full_name}</td>
                         <td className="mono">{managedUser.username}</td>
-                        <td><span className="badge badge-success">{managedUser.status}</span></td>
+                        <td>
+                          <span className={`badge ${managedUser.status === 'ACTIVE' ? 'badge-success' : 'badge-warning'}`}>
+                            {managedUser.status === 'PENDING'
+                              ? 'Pendiente de aprobación'
+                              : managedUser.status === 'ACTIVE'
+                                ? 'Activo'
+                                : managedUser.status}
+                          </span>
+                        </td>
                         <td>{String(managedUser.created_at).slice(0, 10)}</td>
                         <td>
                           {managedUser.id !== user.id && (
-                            <button
-                              className="btn btn-danger btn-xs"
-                              onClick={() => void handleRemoveManagedUser(managedUser)}
-                            >
-                              Eliminar acceso
-                            </button>
+                            <div className="btn-row">
+                              {managedUser.status === 'PENDING' && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-xs"
+                                  onClick={() => void handleApproveManagedUser(managedUser)}
+                                >
+                                  Aprobar
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-xs"
+                                onClick={() => void handleRemoveManagedUser(managedUser)}
+                              >
+                                {managedUser.status === 'PENDING' ? 'Rechazar' : 'Eliminar acceso'}
+                              </button>
+                            </div>
                           )}
                         </td>
                       </tr>
                     ))}
                     {managedUsers.length === 0 && (
-                      <tr><td colSpan={5} className="text-muted">Todavía no hay usuarios en este espacio.</td></tr>
+                      <tr><td colSpan={5} className="text-muted">Todavía no hay usuarios vinculados.</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -1631,6 +1823,93 @@ export function App() {
           )}
         </main>
       </div>
+
+      {showManagedUserModal && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h3>Crear usuario</h3>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={closeManagedUserModal}
+                disabled={creatingManagedUser}
+                aria-label="Cerrar"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={(event) => void handleCreateManagedUser(event)}>
+              <p className="text-muted">
+                La cuenta tendrá acceso únicamente a las empresas que cree. Los datos actuales seguirán asignados al OWNER.
+              </p>
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label htmlFor="managed-user-first-name">Nombre</label>
+                  <input
+                    id="managed-user-first-name"
+                    autoComplete="given-name"
+                    value={managedUserForm.firstName}
+                    onChange={(event) => setManagedUserForm({ ...managedUserForm, firstName: event.target.value })}
+                    required
+                    maxLength={80}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="managed-user-last-name">Apellido</label>
+                  <input
+                    id="managed-user-last-name"
+                    autoComplete="family-name"
+                    value={managedUserForm.lastName}
+                    onChange={(event) => setManagedUserForm({ ...managedUserForm, lastName: event.target.value })}
+                    required
+                    maxLength={80}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="managed-user-username">Usuario</label>
+                  <input
+                    id="managed-user-username"
+                    autoComplete="username"
+                    value={managedUserForm.username}
+                    onChange={(event) => setManagedUserForm({ ...managedUserForm, username: event.target.value })}
+                    required
+                    minLength={3}
+                    maxLength={30}
+                    pattern="[A-Za-z0-9._-]+"
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="managed-user-password">Contraseña inicial</label>
+                  <input
+                    id="managed-user-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={managedUserForm.password}
+                    onChange={(event) => setManagedUserForm({ ...managedUserForm, password: event.target.value })}
+                    required
+                    minLength={8}
+                    maxLength={128}
+                  />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={closeManagedUserModal}
+                  disabled={creatingManagedUser}
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={creatingManagedUser}>
+                  {creatingManagedUser ? 'Creando…' : 'Crear cuenta'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit Company Modal */}
       {showCompanyModal && (
@@ -1731,74 +2010,6 @@ export function App() {
                 </button>
                 <button type="submit" className="btn btn-primary">
                   Guardar en PostgreSQL
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {showManagedUserModal && (
-        <div className="modal-backdrop">
-          <div className="modal-card">
-            <div className="modal-header">
-              <h3>Dar de alta usuario</h3>
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => setShowManagedUserModal(false)}
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={(e) => void handleCreateManagedUser(e)}>
-              <div className="modal-body">
-                <p className="text-muted">
-                  Se asignará como administrador de la instalación local.
-                </p>
-                <div className="form-grid-2">
-                  <div className="form-group">
-                    <label>Nombre</label>
-                    <input
-                      value={managedUserForm.firstName}
-                      onChange={(e) => setManagedUserForm({ ...managedUserForm, firstName: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Apellido</label>
-                    <input
-                      value={managedUserForm.lastName}
-                      onChange={(e) => setManagedUserForm({ ...managedUserForm, lastName: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Usuario</label>
-                    <input
-                      value={managedUserForm.username}
-                      onChange={(e) => setManagedUserForm({ ...managedUserForm, username: e.target.value })}
-                      pattern="[a-zA-Z0-9._-]+"
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Contraseña</label>
-                    <input
-                      type="password"
-                      minLength={8}
-                      value={managedUserForm.password}
-                      onChange={(e) => setManagedUserForm({ ...managedUserForm, password: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowManagedUserModal(false)}>
-                  Cancelar
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Crear usuario
                 </button>
               </div>
             </form>

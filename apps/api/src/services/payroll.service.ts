@@ -2,6 +2,13 @@ import crypto from 'node:crypto';
 import type pg from 'pg';
 import { SEED_IDS } from '@ar-payroll/contracts';
 import type { ActivatedSessionContext as VerifiedSessionContext } from '../db/pool.js';
+import {
+  buildFixedWidthRecord,
+  addLsdAmounts,
+  formatLsdAmount,
+  formatLsdQuantity,
+  LSD_RECORD_LENGTHS,
+} from './arca-lsd-format.js';
 
 export const PAYROLL_CONCEPT_IDS = {
   BASICO: '40000000-0000-4000-8000-000000000100',
@@ -1583,7 +1590,7 @@ export async function approvePayroll(
 }
 
 /**
- * Genera y valida la exportación del Libro de Sueldos Digital (ARCA / ex-AFIP) para una liquidación
+ * Genera la exportación LSD y valida el formato fijo de sus registros.
  */
 export async function generateArcaLibroSueldosExport(
   client: pg.PoolClient,
@@ -1600,6 +1607,9 @@ export async function generateArcaLibroSueldosExport(
     arca_sequence_number: number;
     cuit: string;
     legal_name: string;
+    payment_frequency: string;
+    payment_date: string;
+    accrual_start_date: string;
   }>(
     `SELECT
        p.id,
@@ -1609,7 +1619,10 @@ export async function generateArcaLibroSueldosExport(
        pp.period_code,
        pp.arca_sequence_number,
        c.cuit,
-       cv.legal_name
+       cv.legal_name,
+       pp.payment_frequency,
+       to_char(COALESCE(pp.effective_payment_date, pp.scheduled_payment_date), 'YYYYMMDD') AS payment_date,
+       to_char(pp.accrual_start_date, 'YYYYMMDD') AS accrual_start_date
      FROM public.payrolls p
      JOIN public.payroll_periods pp ON pp.id = p.period_id AND pp.tenant_id = p.tenant_id
      JOIN public.companies c ON c.id = p.company_id AND c.tenant_id = p.tenant_id
@@ -1622,64 +1635,440 @@ export async function generateArcaLibroSueldosExport(
   }
   const p = payRes.rows[0];
   const periodYyyymm = p.period_code.replace('-', '');
-  const liqType =
-    p.liquidation_modality === 'PRIMERA_QUINCENA' ||
+  const paymentTypeByFrequency: Record<string, string> = {
+    MENSUAL: 'M',
+    MONTHLY: 'M',
+    QUINCENAL: 'Q',
+    QUINCENA: 'Q',
+    DIARIO: 'D',
+    DIARIA: 'D',
+    HORARIO: 'H',
+    HORARIA: 'H',
+  };
+  const paymentType =
+    paymentTypeByFrequency[p.payment_frequency.toUpperCase()] ??
+    (p.liquidation_modality === 'PRIMERA_QUINCENA' ||
     p.liquidation_modality === 'SEGUNDA_QUINCENA'
       ? 'Q'
-      : p.liquidation_modality === 'MENSUAL'
+      : p.liquidation_modality === 'MENSUAL' ||
+          p.liquidation_modality === 'SAC_1' ||
+          p.liquidation_modality === 'SAC_2' ||
+          p.liquidation_modality === 'COMPLEMENTARIA'
         ? 'M'
-        : 'S';
+        : null);
+  if (!paymentType) {
+    throw new Error(
+      `No se puede determinar el tipo de liquidación LSD para la frecuencia ${p.payment_frequency}.`,
+    );
+  }
 
   const slipsRes = await client.query<{
     cuil: string;
     legajo: string;
     cbu: string | null;
     worked_days: string;
+    worked_hours: string;
     total_remunerative: string;
     total_non_remunerative: string;
-    total_deductions: string;
-    net_pay: string;
-    payslip_version_id: string;
+    payment_method_code: string;
+    arca_condition_code: string;
+    arca_situation_code: string;
+    arca_activity_code: string;
+    hiring_modality_code: string;
+    arca_siniestrado_code: string;
+    has_cct_insurance: boolean;
+    has_scvo: boolean;
+    obra_social_code: string;
+    spouse_count: string;
+    child_count: string;
+    situation_start_day: string;
   }>(
     `SELECT
        e.cuil,
        e.legajo,
        ev.cbu,
        pv.worked_days::text,
+       pv.worked_hours::text,
        pv.total_remunerative::text,
        pv.total_non_remunerative::text,
-       pv.total_deductions::text,
-       pv.net_pay::text,
-       pv.id AS payslip_version_id
+       ev.payment_method_code,
+       ev.arca_condition_code,
+       ev.arca_situation_code,
+       ev.arca_activity_code,
+       ev.hiring_modality_code,
+       ev.arca_siniestrado_code,
+       ev.has_cct_insurance,
+       ev.has_scvo,
+       ev.obra_social_code,
+       (SELECT COUNT(*)::text
+        FROM public.employee_family_members fm
+        WHERE fm.tenant_id = e.tenant_id
+          AND fm.employee_id = e.id
+          AND fm.applies_arca_spouse_flag = true
+          AND fm.valid_from <= pp.accrual_end_date
+          AND (fm.valid_to IS NULL OR fm.valid_to >= pp.accrual_start_date)
+       ) AS spouse_count,
+       (SELECT COUNT(*)::text
+        FROM public.employee_family_members fm
+        WHERE fm.tenant_id = e.tenant_id
+          AND fm.employee_id = e.id
+          AND fm.applies_arca_child_count = true
+          AND fm.valid_from <= pp.accrual_end_date
+          AND (fm.valid_to IS NULL OR fm.valid_to >= pp.accrual_start_date)
+       ) AS child_count,
+       to_char(GREATEST(e.hire_date, pp.accrual_start_date), 'DD') AS situation_start_day
      FROM public.payslips ps
      JOIN public.employees e ON e.id = ps.employee_id AND e.tenant_id = ps.tenant_id
      JOIN public.payslip_versions pv ON pv.payslip_id = ps.id AND pv.version_number = ps.current_version_number
-     JOIN public.employee_versions ev ON ev.id = pv.employee_version_id
+     JOIN public.employee_versions ev ON ev.id = pv.employee_version_id AND ev.tenant_id = pv.tenant_id
+     JOIN public.payrolls py ON py.id = ps.payroll_id AND py.tenant_id = ps.tenant_id
+     JOIN public.payroll_periods pp ON pp.id = py.period_id AND pp.tenant_id = py.tenant_id
      WHERE ps.tenant_id = $1 AND ps.payroll_id = $2
      ORDER BY LPAD(e.legajo, 10, '0') ASC`,
     [ctx.activeTenantId, payrollId],
   );
 
+  const conceptRes = await client.query<{
+    cuil: string;
+    concept_code: string;
+    quantity: string;
+    unit: string;
+    amount: string;
+    debit_credit: 'C' | 'D';
+    print_order: number;
+  }>(
+    `SELECT e.cuil, pi.concept_code, pi.quantity::text, pi.unit,
+            pi.rounded_amount::text AS amount, 'C'::text AS debit_credit,
+            pi.print_order
+     FROM public.payslip_versions pv
+     JOIN public.payslips ps ON ps.id = pv.payslip_id AND ps.tenant_id = pv.tenant_id
+     JOIN public.employees e ON e.id = ps.employee_id AND e.tenant_id = ps.tenant_id
+     JOIN public.payroll_items pi ON pi.payslip_version_id = pv.id AND pi.tenant_id = pv.tenant_id
+     WHERE ps.tenant_id = $1 AND ps.payroll_id = $2
+       AND pv.version_number = ps.current_version_number
+     UNION ALL
+     SELECT e.cuil, pd.concept_code, pd.quantity::text, pd.unit,
+            pd.rounded_amount::text AS amount, 'D'::text AS debit_credit,
+            pd.print_order
+     FROM public.payslip_versions pv
+     JOIN public.payslips ps ON ps.id = pv.payslip_id AND ps.tenant_id = pv.tenant_id
+     JOIN public.employees e ON e.id = ps.employee_id AND e.tenant_id = ps.tenant_id
+     JOIN public.payroll_deductions pd ON pd.payslip_version_id = pv.id AND pd.tenant_id = pv.tenant_id
+     WHERE ps.tenant_id = $1 AND ps.payroll_id = $2
+       AND pv.version_number = ps.current_version_number
+     ORDER BY cuil, print_order`,
+    [ctx.activeTenantId, payrollId],
+  );
+
+  const conceptsByCuil = new Map<string, typeof conceptRes.rows>();
+  for (const concept of conceptRes.rows) {
+    const employeeConcepts = conceptsByCuil.get(concept.cuil) ?? [];
+    employeeConcepts.push(concept);
+    conceptsByCuil.set(concept.cuil, employeeConcepts);
+  }
+
+  const formatDigits = (value: string, fieldName: string, length: number) => {
+    const normalized = value.trim();
+    if (!new RegExp(`^\\d{${length}}$`).test(normalized)) {
+      throw new Error(
+        `El campo ${fieldName} debe contener exactamente ${length} dígitos.`,
+      );
+    }
+    return normalized;
+  };
+  const formatInteger = (
+    value: string | number,
+    fieldName: string,
+    length: number,
+  ) => {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0) {
+      throw new Error(`El campo ${fieldName} debe ser un entero no negativo.`);
+    }
+    const rounded = String(Math.round(number));
+    if (rounded.length > length) {
+      throw new Error(`El campo ${fieldName} excede ${length} dígitos.`);
+    }
+    return rounded.padStart(length, '0');
+  };
+  const formatPaymentMethod = (value: string) => {
+    const method = value.trim();
+    if (!['1', '2', '3', '4'].includes(method)) {
+      throw new Error(`La forma de pago LSD ${method || '(vacía)'} no es válida.`);
+    }
+    return method;
+  };
+  const formatUnit = (value: string) => {
+    const unitCodes: Record<string, string> = {
+      PESOS: '$',
+      MONEDA: '$',
+      PORCENTAJE: '%',
+      ANIO: 'A',
+      AÑO: 'A',
+      QUINCENA: 'Q',
+      MES: 'M',
+      DIA: 'D',
+      DÍA: 'D',
+      HORA: 'H',
+    };
+    const code = unitCodes[value.trim().toUpperCase()];
+    if (!code) {
+      throw new Error(
+        `La unidad de concepto "${value}" no tiene un código LSD configurado.`,
+      );
+    }
+    return code;
+  };
+
   const lines: string[] = [];
-  // Registro 01: Encabezado de Liquidación ARCA LSD
+  if (slipsRes.rows.length === 0) {
+    throw new Error('La liquidación no tiene recibos para exportar a ARCA LSD.');
+  }
   lines.push(
-    `01${p.cuit.padEnd(11, ' ')}SJ${periodYyyymm}${liqType}${String(p.arca_sequence_number).padStart(5, '0')}0030${String(slipsRes.rowCount ?? 0).padStart(6, '0')}`,
+    buildFixedWidthRecord('01', LSD_RECORD_LENGTHS['01'], [
+      {
+        name: 'CUIT del empleador',
+        start: 3,
+        length: 11,
+        value: formatDigits(p.cuit, 'CUIT del empleador', 11),
+      },
+      { name: 'identificación del envío', start: 14, length: 2, value: 'SJ' },
+      {
+        name: 'período',
+        start: 16,
+        length: 6,
+        value: formatDigits(periodYyyymm, 'período', 6),
+      },
+      { name: 'tipo de liquidación', start: 22, length: 1, value: paymentType },
+      {
+        name: 'número de liquidación',
+        start: 23,
+        length: 5,
+        value: formatInteger(p.arca_sequence_number, 'número de liquidación', 5),
+        align: 'right',
+        fill: '0',
+      },
+      { name: 'días base', start: 28, length: 2, value: '30' },
+      {
+        name: 'cantidad de registros 04',
+        start: 30,
+        length: 6,
+        value: formatInteger(slipsRes.rowCount ?? 0, 'cantidad de registros 04', 6),
+        align: 'right',
+        fill: '0',
+      },
+    ]),
   );
 
   for (const s of slipsRes.rows) {
-    const netCents = String(Math.round(Number(s.net_pay) * 100)).padStart(15, '0');
-    const remCents = String(Math.round(Number(s.total_remunerative) * 100)).padStart(15, '0');
-    const nonRemCents = String(Math.round(Number(s.total_non_remunerative) * 100)).padStart(15, '0');
-    // Registro 02: Datos Generales de Liquidación del Trabajador
+    const cuil = formatDigits(s.cuil, 'CUIL', 11);
+    const paymentMethod = formatPaymentMethod(s.payment_method_code);
+    const cbu = (s.cbu ?? '').trim();
+    if (paymentMethod === '3' && !/^\d{22}$/.test(cbu)) {
+      throw new Error(
+        `El empleado con CUIL ${cuil} debe tener un CBU válido de 22 dígitos para la forma de pago 3.`,
+      );
+    }
+
     lines.push(
-      `02${s.cuil}${s.legajo.padStart(10, '0')}${' '.repeat(20)}${(s.cbu ?? '').padStart(22, '0')}${String(Math.round(Number(s.worked_days))).padStart(3, '0')}202610303`,
+      buildFixedWidthRecord('02', LSD_RECORD_LENGTHS['02'], [
+        { name: 'CUIL', start: 3, length: 11, value: cuil },
+        { name: 'legajo', start: 14, length: 10, value: s.legajo.trim() },
+        { name: 'dependencia de revista', start: 24, length: 50, value: '' },
+        { name: 'CBU', start: 74, length: 22, value: cbu },
+        { name: 'días para proporcionar el tope', start: 96, length: 3, value: '000' },
+        {
+          name: 'fecha de pago',
+          start: 99,
+          length: 8,
+          value: formatDigits(p.payment_date, 'fecha de pago', 8),
+        },
+        { name: 'fecha de rúbrica', start: 107, length: 8, value: '' },
+        { name: 'forma de pago', start: 115, length: 1, value: paymentMethod },
+      ]),
     );
-    // Registro 03: Resumen de Conceptos Liquidados
-    lines.push(`03${s.cuil}0100      00001C${remCents}`);
-    // Registro 04: Atributos de la Relación Laboral y Bases Imponibles SIPA / Obra Social / ART
+
+    const concepts = conceptsByCuil.get(cuil) ?? [];
+    if (concepts.length === 0) {
+      throw new Error(`No hay conceptos liquidados para el CUIL ${cuil}.`);
+    }
+    for (const concept of concepts) {
+      lines.push(
+        buildFixedWidthRecord('03', LSD_RECORD_LENGTHS['03'], [
+          { name: 'CUIL', start: 3, length: 11, value: cuil },
+          {
+            name: 'código de concepto',
+            start: 14,
+            length: 10,
+            value: concept.concept_code.trim(),
+          },
+          {
+            name: 'cantidad',
+            start: 24,
+            length: 5,
+            value: formatLsdQuantity(concept.quantity, 'cantidad'),
+            align: 'right',
+            fill: '0',
+          },
+          { name: 'unidades', start: 29, length: 1, value: formatUnit(concept.unit) },
+          {
+            name: 'importe',
+            start: 30,
+            length: 15,
+            value: formatLsdAmount(concept.amount, 'importe'),
+          },
+          {
+            name: 'débito/crédito',
+            start: 45,
+            length: 1,
+            value: concept.debit_credit,
+          },
+          { name: 'período de ajuste', start: 46, length: 6, value: '' },
+        ]),
+      );
+    }
+
+    const remunerative = formatLsdAmount(
+      s.total_remunerative,
+      'remuneración imponible',
+    );
+    const gross = addLsdAmounts(
+      s.total_remunerative,
+      s.total_non_remunerative,
+      'remuneración bruta',
+    );
+    const socialCode = s.obra_social_code.trim();
+    if (socialCode && !/^\d{6}$/.test(socialCode)) {
+      throw new Error(
+        `El código de obra social del CUIL ${cuil} debe tener 6 dígitos.`,
+      );
+    }
+    const workedDays = Number(s.worked_days);
+    const workedHours = Number(s.worked_hours);
+    const daysForRecord = workedDays > 0 ? Math.round(workedDays) : 0;
+    const hoursForRecord = daysForRecord > 0 ? 0 : Math.round(workedHours);
+    const socialSecuritySituation = formatDigits(
+      s.arca_situation_code.trim(),
+      'situación del trabajador',
+      2,
+    );
+    const condition = formatDigits(
+      s.arca_condition_code.trim(),
+      'condición del trabajador',
+      2,
+    );
+    const activity = formatDigits(
+      s.arca_activity_code.trim(),
+      'actividad del trabajador',
+      3,
+    );
+    const hiringModality = formatDigits(
+      s.hiring_modality_code.trim(),
+      'modalidad de contratación',
+      3,
+    );
+    const siniestrado = formatDigits(
+      s.arca_siniestrado_code.trim(),
+      'código de siniestrado',
+      2,
+    );
+
     lines.push(
-      `04${s.cuil}00101010490100112103${remCents}${remCents}${remCents}${remCents}${nonRemCents}${netCents}`,
+      buildFixedWidthRecord('04', LSD_RECORD_LENGTHS['04'], [
+        { name: 'CUIL', start: 3, length: 11, value: cuil },
+        {
+          name: 'cónyuge',
+          start: 14,
+          length: 1,
+          value: Number(s.spouse_count) > 0 ? '1' : '0',
+        },
+        {
+          name: 'cantidad de hijos',
+          start: 15,
+          length: 2,
+          value: formatInteger(s.child_count, 'cantidad de hijos', 2),
+          align: 'right',
+          fill: '0',
+        },
+        { name: 'marca CCT', start: 17, length: 1, value: s.has_cct_insurance ? '1' : '0' },
+        { name: 'marca SCVO', start: 18, length: 1, value: s.has_scvo ? '1' : '0' },
+        { name: 'marca reducción', start: 19, length: 1, value: '0' },
+        { name: 'tipo de empresa', start: 20, length: 1, value: '1' },
+        { name: 'tipo de operación', start: 21, length: 1, value: '0' },
+        { name: 'situación', start: 22, length: 2, value: socialSecuritySituation },
+        { name: 'condición', start: 24, length: 2, value: condition },
+        { name: 'actividad', start: 26, length: 3, value: activity },
+        { name: 'modalidad de contratación', start: 29, length: 3, value: hiringModality },
+        { name: 'siniestrado', start: 32, length: 2, value: siniestrado },
+        { name: 'localidad', start: 34, length: 2, value: '' },
+        { name: 'situación de revista 1', start: 36, length: 2, value: '01' },
+        {
+          name: 'día de inicio de situación 1',
+          start: 38,
+          length: 2,
+          value: formatDigits(s.situation_start_day, 'día de inicio de situación', 2),
+        },
+        { name: 'situación de revista 2', start: 40, length: 2, value: '00' },
+        { name: 'día de inicio de situación 2', start: 42, length: 2, value: '00' },
+        { name: 'situación de revista 3', start: 44, length: 2, value: '00' },
+        { name: 'día de inicio de situación 3', start: 46, length: 2, value: '00' },
+        {
+          name: 'días trabajados',
+          start: 48,
+          length: 2,
+          value: formatInteger(daysForRecord, 'días trabajados', 2),
+          align: 'right',
+          fill: '0',
+        },
+        {
+          name: 'horas trabajadas',
+          start: 50,
+          length: 3,
+          value: formatInteger(hoursForRecord, 'horas trabajadas', 3),
+          align: 'right',
+          fill: '0',
+        },
+        { name: 'aporte adicional seguridad social', start: 53, length: 5, value: '00000' },
+        { name: 'contribución tarea diferencial', start: 58, length: 5, value: '00000' },
+        { name: 'obra social', start: 63, length: 6, value: socialCode },
+        {
+          name: 'cantidad de adherentes',
+          start: 69,
+          length: 2,
+          value: '00',
+        },
+        { name: 'aporte adicional OS', start: 71, length: 15, value: formatLsdAmount('0', 'aporte OS') },
+        { name: 'contribución adicional OS', start: 86, length: 15, value: formatLsdAmount('0', 'contribución OS') },
+        { name: 'diferencial aportes OS', start: 101, length: 15, value: formatLsdAmount('0', 'base diferencial OS') },
+        { name: 'diferencial contribuciones OS', start: 116, length: 15, value: formatLsdAmount('0', 'base diferencial contribuciones OS') },
+        { name: 'diferencial LRT', start: 131, length: 15, value: formatLsdAmount('0', 'base diferencial LRT') },
+        { name: 'remuneración maternidad', start: 146, length: 15, value: formatLsdAmount('0', 'remuneración maternidad') },
+        { name: 'remuneración bruta', start: 161, length: 15, value: gross },
+        { name: 'base imponible 1', start: 176, length: 15, value: remunerative },
+        { name: 'base imponible 2', start: 191, length: 15, value: remunerative },
+        { name: 'base imponible 3', start: 206, length: 15, value: remunerative },
+        { name: 'base imponible 4', start: 221, length: 15, value: remunerative },
+        { name: 'base imponible 5', start: 236, length: 15, value: remunerative },
+        { name: 'base imponible 6', start: 251, length: 15, value: formatLsdAmount('0', 'base imponible 6') },
+        { name: 'base imponible 7', start: 266, length: 15, value: formatLsdAmount('0', 'base imponible 7') },
+        { name: 'base imponible 8', start: 281, length: 15, value: remunerative },
+        { name: 'base imponible 9', start: 296, length: 15, value: gross },
+        { name: 'diferencial base imponible 1', start: 311, length: 15, value: formatLsdAmount('0', 'diferencial base 1') },
+        { name: 'diferencial base imponible 2', start: 326, length: 15, value: formatLsdAmount('0', 'diferencial base 2') },
+        { name: 'base imponible 10', start: 341, length: 15, value: formatLsdAmount('0', 'base imponible 10') },
+        { name: 'importe a detraer', start: 356, length: 15, value: formatLsdAmount('0', 'importe a detraer') },
+      ]),
     );
+  }
+
+  for (const [index, line] of lines.entries()) {
+    const recordType = line.slice(0, 2) as keyof typeof LSD_RECORD_LENGTHS;
+    const expectedLength = LSD_RECORD_LENGTHS[recordType];
+    if (!expectedLength || line.length !== expectedLength) {
+      throw new Error(
+        `El registro LSD ${index + 1} tiene longitud ${line.length}; se esperaba ${expectedLength ?? 'un tipo conocido'}.`,
+      );
+    }
   }
 
   const txtContent = lines.join('\r\n');
@@ -1710,7 +2099,7 @@ export async function generateArcaLibroSueldosExport(
        tenant_id, company_id, payroll_id, txt_document_id, period_yyyymm,
        submission_type, liquidation_type, liquidation_number, employees_count,
        validation_status, inconsistencies_report, official_spec_version, sha256_hash, exported_by
-     ) VALUES ($1, $2, $3, $4, $5, 'SJ', $6, $7, $8, 'VALIDATED', '[]'::jsonb, 'ARCA-LSD-RG-5249-v1.4', $9, $10)
+     ) VALUES ($1, $2, $3, $4, $5, 'SJ', $6, $7, $8, 'GENERATED', '[]'::jsonb, 'ARCA-LSD-RG-5249-v1.4', $9, $10)
      RETURNING id`,
     [
       ctx.activeTenantId,
@@ -1718,7 +2107,7 @@ export async function generateArcaLibroSueldosExport(
       payrollId,
       docRes.rows[0].id,
       periodYyyymm,
-      liqType,
+      paymentType,
       p.arca_sequence_number,
       slipsRes.rowCount ?? 0,
       sha256,

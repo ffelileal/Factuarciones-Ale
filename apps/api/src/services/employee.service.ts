@@ -248,7 +248,7 @@ export class EmployeeService {
       [companyId],
     );
     if (compCheck.rowCount === 0) {
-      throw new Error('La empresa seleccionada no existe en el espacio de trabajo activo.');
+      throw new Error('La empresa seleccionada no existe en tu cuenta.');
     }
 
     let branchRes = await client.query<{ id: string }>(

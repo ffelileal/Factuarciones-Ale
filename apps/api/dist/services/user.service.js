@@ -1,20 +1,31 @@
 import { AuthenticationError } from '../db/pool.js';
-import { hashPassword } from './auth.service.js';
+import { hashPassword } from './password.js';
 export class UserService {
-    async registerWorkspaceUser(client, input) {
+    async createManagedUser(client, ctx, input) {
+        this.assertOwner(ctx);
         try {
-            const result = await client.query('SELECT * FROM auth_internal.register_user_for_tenant($1, $2, $3, $4, $5)', [
-                input.workspaceSlug,
+            const result = await client.query(`SELECT * FROM auth_internal.create_managed_user(
+           $1::VARCHAR, $2::VARCHAR, $3::VARCHAR, $4::TEXT
+         )`, [
                 input.firstName,
                 input.lastName,
                 input.username,
                 hashPassword(input.password),
             ]);
-            return result.rows[0];
+            const user = result.rows[0];
+            if (!user) {
+                throw new Error('La base de datos no devolvió la cuenta creada.');
+            }
+            return {
+                id: user.user_id,
+                username: user.username,
+                full_name: user.full_name,
+                tenant_id: user.tenant_id,
+            };
         }
         catch (error) {
             if (error instanceof Error && error.message.includes('USERNAME_ALREADY_EXISTS')) {
-                throw new AuthenticationError('El nombre de usuario ya está registrado.', 409);
+                throw new AuthenticationError('Ese nombre de usuario ya está en uso.', 409);
             }
             throw error;
         }
@@ -31,23 +42,22 @@ export class UserService {
             created_at: row.created_at,
         }));
     }
-    async createManagedUser(client, ctx, input) {
+    async approvePendingUser(client, ctx, userId) {
         this.assertOwner(ctx);
-        if (!ctx.activeTenantId) {
-            throw new AuthenticationError('Seleccioná un espacio de trabajo antes de dar de alta un usuario.', 400);
-        }
         try {
-            const result = await client.query('SELECT * FROM auth_internal.create_managed_user($1, $2, $3, $4)', [
-                input.firstName,
-                input.lastName,
-                input.username,
-                hashPassword(input.password),
-            ]);
-            return result.rows[0];
+            const result = await client.query('SELECT * FROM auth_internal.approve_pending_registration($1::UUID)', [userId]);
+            const user = result.rows[0];
+            if (!user) {
+                throw new Error('La base de datos no confirmó la aprobación.');
+            }
+            return {
+                approved_user_id: user.approved_user_id,
+                membership_status: user.membership_status,
+            };
         }
         catch (error) {
-            if (error instanceof Error && error.message.includes('USERNAME_ALREADY_EXISTS')) {
-                throw new AuthenticationError('El nombre de usuario ya está registrado.', 409);
+            if (error instanceof Error && error.message.includes('PENDING_USER_NOT_FOUND')) {
+                throw new AuthenticationError('La solicitud pendiente no existe en tu cuenta.', 404);
             }
             throw error;
         }

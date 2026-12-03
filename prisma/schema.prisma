@@ -85,6 +85,21 @@ model TenantMembership {
   @@map("tenant_memberships")
 }
 
+model TenantUserInvite {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  roleId    String    @map("role_id") @db.Uuid
+  createdBy String    @map("created_by") @db.Uuid
+  codeHash  String    @unique @map("code_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  usedBy    String?   @map("used_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tenantId, createdAt(sort: Desc)], map: "idx_tenant_user_invites_tenant_created")
+  @@map("tenant_user_invites")
+}
+
 model Session {
   id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId         String    @map("user_id") @db.Uuid
@@ -322,12 +337,13 @@ model Company {
   currentVersion Int       @default(1) @map("current_version")
   isActive       Boolean   @default(true) @map("is_active")
   createdBy      String    @map("created_by") @db.Uuid
+  ownerUserId    String    @map("owner_user_id") @db.Uuid
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
 
   @@unique([tenantId, id])
-  @@unique([tenantId, cuit])
+  @@unique([tenantId, ownerUserId, cuit], map: "uq_companies_tenant_owner_cuit")
   @@map("companies")
 }
 
@@ -937,4 +953,21 @@ model AuditLog {
 
   @@unique([tenantId, id])
   @@map("audit_logs")
+}
+
+model TenantBackupArtifact {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  createdBy  String   @map("created_by") @db.Uuid
+  fileName   String   @map("file_name") @db.VarChar(255)
+  mimeType   String   @map("mime_type") @db.VarChar(100)
+  content    Bytes    @db.ByteA
+  sizeBytes  BigInt   @map("size_bytes")
+  sha256Hash String   @map("sha256_hash") @db.Char(64)
+  status     String   @default("COMPLETED") @db.VarChar(20)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@map("tenant_backup_artifacts")
 }

@@ -33,9 +33,9 @@ export declare class EmployeeService {
      * unicidad de CUIL y legajo, y creando la versión 1 e historial laboral.
      */
     createEmployee(client: pg.PoolClient, ctx: ActivatedSessionContext, companyId: string, body: CreateEmployeeRequestDto, ipAddress?: string): Promise<{
+        id: string;
         firstName: string;
         lastName: string;
-        id: string;
         updatedAt: string;
         companyId: string;
         legajo: string;
@@ -69,9 +69,9 @@ export declare class EmployeeService {
      * generando una nueva versión trazable en employee_versions y registrando el cambio en employee_employment_history.
      */
     updateEmployee(client: pg.PoolClient, ctx: ActivatedSessionContext, companyId: string, employeeId: string, body: InlineUpdateEmployeeRequestDto, ipAddress?: string): Promise<{
+        id: string;
         firstName: string;
         lastName: string;
-        id: string;
         updatedAt: string;
         companyId: string;
         legajo: string;
@@ -104,9 +104,9 @@ export declare class EmployeeService {
      * Ejecuta acciones masivas seguras sobre múltiples empleados seleccionados en la grilla.
      */
     bulkUpdateEmployees(client: pg.PoolClient, ctx: ActivatedSessionContext, companyId: string, body: BulkEmployeeActionRequestDto, ipAddress?: string): Promise<{
+        id: string;
         firstName: string;
         lastName: string;
-        id: string;
         updatedAt: string;
         companyId: string;
         legajo: string;

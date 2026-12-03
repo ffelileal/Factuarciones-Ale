@@ -125,7 +125,7 @@ export class ImportService {
                             keyValue: cleanCuit,
                             resolution: defaultResolution,
                         };
-                        warnings.push(`Ya existe una empresa con CUIT ${cleanCuit} en el espacio de trabajo.`);
+                        warnings.push(`Ya existe una empresa con CUIT ${cleanCuit} en tu cuenta.`);
                     }
                 }
             }
@@ -276,7 +276,7 @@ export class ImportService {
         if (body.companyId) {
             const compCheck = await client.query(`SELECT id FROM public.companies WHERE id = $1`, [body.companyId]);
             if (compCheck.rowCount === 0) {
-                throw new AuthenticationError('La empresa indicada no existe o no pertenece al espacio de trabajo activo.', 403);
+                throw new AuthenticationError('La empresa indicada no existe en tu cuenta.', 403);
             }
         }
         const parsed = parseUploadedFile({
