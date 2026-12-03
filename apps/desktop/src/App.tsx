@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import type {
   CompanyDto,
   EmployeeGridRowDto,
 } from '@ar-payroll/contracts';
+import { getPasswordRequirements } from '@ar-payroll/contracts';
 import {
   desktopApiClient,
   type CompanyDetailResponseDto,
@@ -40,6 +42,14 @@ type CompanyTab =
   | 'LIQUIDACIONES'
   | 'RECIBOS'
   | 'LSD';
+
+type ConfirmationDialog = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone: 'primary' | 'danger';
+  onConfirm: () => Promise<void>;
+};
 
 const SIDEBAR_SECTIONS: Array<{ id: MainSection; icon: string; label: string }> =
   [
@@ -112,6 +122,56 @@ const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   IMPORT_SOURCE_PDF: 'PDF importado',
 };
 
+function PasswordField({
+  id,
+  label,
+  value,
+  onChange,
+  autoComplete,
+  maxLength,
+  invalid,
+  children,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  maxLength?: number;
+  invalid?: boolean;
+  children?: React.ReactNode;
+}) {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="form-group">
+      <label htmlFor={id}>{label}</label>
+      <div className="password-input">
+        <input
+          id={id}
+          type={visible ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          required
+          maxLength={maxLength}
+          aria-invalid={invalid || undefined}
+        />
+        <button
+          type="button"
+          className="password-visibility-toggle"
+          aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+          aria-pressed={visible}
+          onClick={() => setVisible((current) => !current)}
+        >
+          {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+        </button>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -136,9 +196,6 @@ export function App() {
   } | null>(null);
   const [hasActiveAccount, setHasActiveAccount] = useState(false);
   const [roleCode, setRoleCode] = useState<string | null>(null);
-  const [rlsInfo, setRlsInfo] = useState<{
-    current_db_user: string;
-  } | null>(null);
 
   // Navigation state
   const [activeSection, setActiveSection] = useState<MainSection>('DASHBOARD');
@@ -228,6 +285,10 @@ export function App() {
   // Modals state
   const [showCompanyModal, setShowCompanyModal] = useState(false);
   const [editingCompany, setEditingCompany] = useState<CompanyDto | null>(null);
+  const [savingCompany, setSavingCompany] = useState(false);
+  const [confirmationDialog, setConfirmationDialog] =
+    useState<ConfirmationDialog | null>(null);
+  const [confirmingAction, setConfirmingAction] = useState(false);
   const [showManagedUserModal, setShowManagedUserModal] = useState(false);
   const [creatingManagedUser, setCreatingManagedUser] = useState(false);
   const [managedUserNotice, setManagedUserNotice] = useState<string | null>(null);
@@ -270,7 +331,6 @@ export function App() {
     setUser(me.user);
     setHasActiveAccount(me.hasActiveAccount);
     setRoleCode(me.roleCode);
-    setRlsInfo(me.rlsContext);
     setCompanies(compRes.companies);
     setCategories(catRes.categories);
     setCbas(cbaRes.cbas);
@@ -319,6 +379,7 @@ export function App() {
     setMobileMenuOpen(false);
     setShowCompanyModal(false);
     setShowManagedUserModal(false);
+    setConfirmationDialog(null);
     setEditingCompany(null);
     setManagedUserNotice(null);
     setManagedUserForm({
@@ -347,11 +408,31 @@ export function App() {
     setUser(null);
     setHasActiveAccount(false);
     setRoleCode(null);
-    setRlsInfo(null);
     setError(null);
     setEmail('');
     setPassword('');
   };
+
+  const registrationPasswordRequirements = getPasswordRequirements(registrationForm.password);
+  const managedUserPasswordRequirements = getPasswordRequirements(managedUserForm.password);
+  const isRegistrationFormValid =
+    registrationForm.firstName.trim().length > 0 &&
+    registrationForm.firstName.trim().length <= 80 &&
+    registrationForm.lastName.trim().length > 0 &&
+    registrationForm.lastName.trim().length <= 80 &&
+    /^[A-Za-z0-9._-]{3,30}$/.test(registrationForm.username) &&
+    registrationForm.password.length <= 128 &&
+    registrationPasswordRequirements.every((requirement) => requirement.met) &&
+    registrationForm.confirmPassword.length > 0 &&
+    registrationForm.confirmPassword === registrationForm.password;
+  const isManagedUserFormValid =
+    managedUserForm.firstName.trim().length > 0 &&
+    managedUserForm.firstName.trim().length <= 80 &&
+    managedUserForm.lastName.trim().length > 0 &&
+    managedUserForm.lastName.trim().length <= 80 &&
+    /^[A-Za-z0-9._-]{3,30}$/.test(managedUserForm.username) &&
+    managedUserForm.password.length <= 128 &&
+    managedUserPasswordRequirements.every((requirement) => requirement.met);
 
   useEffect(() => {
     (async () => {
@@ -360,7 +441,6 @@ export function App() {
         setUser(me.user);
         setHasActiveAccount(me.hasActiveAccount);
         setRoleCode(me.roleCode);
-        setRlsInfo(me.rlsContext);
         if (me.hasActiveAccount) {
           await loadWorkspaceData(null);
         }
@@ -399,6 +479,7 @@ export function App() {
 
   const handleRegister = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!isRegistrationFormValid) return;
     setError(null);
     setRegistrationNotice(null);
     setRegistering(true);
@@ -420,11 +501,10 @@ export function App() {
     }
   };
 
-  const handleApproveManagedUser = async (managedUser: {
+  const approveManagedUser = async (managedUser: {
     id: string;
     full_name: string;
   }) => {
-    if (!window.confirm(`¿Aprobar la solicitud de ${managedUser.full_name}?`)) return;
     setError(null);
     setManagedUserNotice(null);
     try {
@@ -436,6 +516,19 @@ export function App() {
     }
   };
 
+  const handleApproveManagedUser = (managedUser: {
+    id: string;
+    full_name: string;
+  }) => {
+    setConfirmationDialog({
+      title: 'Aprobar solicitud',
+      message: `¿Aprobar la solicitud de ${managedUser.full_name}?`,
+      confirmLabel: 'Aprobar acceso',
+      tone: 'primary',
+      onConfirm: () => approveManagedUser(managedUser),
+    });
+  };
+
   const handleRefreshAccessStatus = async () => {
     setError(null);
     setLoading(true);
@@ -444,7 +537,6 @@ export function App() {
       setUser(me.user);
       setHasActiveAccount(me.hasActiveAccount);
       setRoleCode(me.roleCode);
-      setRlsInfo(me.rlsContext);
       if (me.hasActiveAccount) {
         await loadWorkspaceData(null);
       }
@@ -465,14 +557,12 @@ export function App() {
     clearPrivateState();
   };
 
-  const handleRemoveManagedUser = async (managedUser: {
+  const removeManagedUser = async (managedUser: {
     id: string;
     full_name: string;
     status?: string;
   }) => {
     const isPending = managedUser.status === 'PENDING';
-    const action = isPending ? 'Rechazar la solicitud de' : 'Eliminar el acceso de';
-    if (!window.confirm(`¿${action} ${managedUser.full_name}?`)) return;
     setError(null);
     setManagedUserNotice(null);
     try {
@@ -488,6 +578,22 @@ export function App() {
     }
   };
 
+  const handleRemoveManagedUser = (managedUser: {
+    id: string;
+    full_name: string;
+    status?: string;
+  }) => {
+    const isPending = managedUser.status === 'PENDING';
+    const action = isPending ? 'Rechazar la solicitud de' : 'Eliminar el acceso de';
+    setConfirmationDialog({
+      title: isPending ? 'Rechazar solicitud' : 'Eliminar acceso',
+      message: `¿${action} ${managedUser.full_name}?`,
+      confirmLabel: isPending ? 'Rechazar solicitud' : 'Eliminar acceso',
+      tone: 'danger',
+      onConfirm: () => removeManagedUser(managedUser),
+    });
+  };
+
   const closeManagedUserModal = () => {
     setShowManagedUserModal(false);
     setManagedUserForm({
@@ -500,6 +606,7 @@ export function App() {
 
   const handleCreateManagedUser = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (creatingManagedUser || !isManagedUserFormValid) return;
     setManagedUserNotice(null);
     setError(null);
     setCreatingManagedUser(true);
@@ -524,6 +631,7 @@ export function App() {
   };
 
   const openNewCompanyModal = () => {
+    setError(null);
     setEditingCompany(null);
     setCompForm({
       cuit: '',
@@ -538,6 +646,7 @@ export function App() {
   };
 
   const openEditCompanyModal = (comp: CompanyDto) => {
+    setError(null);
     setEditingCompany(comp);
     setCompForm({
       cuit: comp.cuit,
@@ -553,7 +662,9 @@ export function App() {
 
   const handleSaveCompany = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingCompany) return;
     setError(null);
+    setSavingCompany(true);
     try {
       if (editingCompany) {
         await desktopApiClient.updateCompany(editingCompany.id, {
@@ -582,6 +693,8 @@ export function App() {
       setError(
         err instanceof Error ? err.message : 'Error al guardar empresa'
       );
+    } finally {
+      setSavingCompany(false);
     }
   };
 
@@ -600,12 +713,7 @@ export function App() {
     }
   };
 
-  const handleDeleteCompany = async (comp: CompanyDto) => {
-    const confirmed = window.confirm(
-      `¿Eliminar definitivamente "${comp.legalName}" (CUIT ${comp.cuit})?\n\nSolo se pueden borrar empresas vacías, sin datos asociados. La operación es irreversible; si tiene información, usá «Archivar».`,
-    );
-    if (!confirmed) return;
-
+  const deleteCompany = async (comp: CompanyDto) => {
     setError(null);
     try {
       await desktopApiClient.deleteCompany(comp.id);
@@ -617,6 +725,27 @@ export function App() {
       setError(
         err instanceof Error ? err.message : 'Error al eliminar empresa',
       );
+    }
+  };
+
+  const handleDeleteCompany = (comp: CompanyDto) => {
+    setConfirmationDialog({
+      title: 'Eliminar empresa',
+      message: `¿Eliminar definitivamente "${comp.legalName}" (CUIT ${comp.cuit})?\n\nSolo se pueden borrar empresas vacías, sin datos asociados. La operación es irreversible; si tiene información, usá «Archivar».`,
+      confirmLabel: 'Eliminar empresa',
+      tone: 'danger',
+      onConfirm: () => deleteCompany(comp),
+    });
+  };
+
+  const confirmPendingAction = async () => {
+    if (!confirmationDialog || confirmingAction) return;
+    setConfirmingAction(true);
+    try {
+      await confirmationDialog.onConfirm();
+      setConfirmationDialog(null);
+    } finally {
+      setConfirmingAction(false);
     }
   };
 
@@ -671,7 +800,7 @@ export function App() {
         <div className="login-card">
           <h2>AR-PAYROLL</h2>
           <p className="text-muted">
-            Cargando entorno seguro PostgreSQL 16 + RLS...
+            Preparando el sistema...
           </p>
         </div>
       </div>
@@ -737,37 +866,62 @@ export function App() {
                 />
               </div>
               <div className="form-grid-2">
-                <div className="form-group">
-                  <label htmlFor="registration-password">Contraseña</label>
-                  <input
-                    id="registration-password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={registrationForm.password}
-                    onChange={(event) => setRegistrationForm({ ...registrationForm, password: event.target.value })}
-                    required
-                    minLength={8}
-                    maxLength={128}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="registration-confirm-password">Confirmar contraseña</label>
-                  <input
-                    id="registration-confirm-password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={registrationForm.confirmPassword}
-                    onChange={(event) => setRegistrationForm({ ...registrationForm, confirmPassword: event.target.value })}
-                    required
-                    minLength={8}
-                    maxLength={128}
-                  />
-                </div>
+                <PasswordField
+                  id="registration-password"
+                  label="Contraseña"
+                  autoComplete="new-password"
+                  value={registrationForm.password}
+                  onChange={(value) => setRegistrationForm({ ...registrationForm, password: value })}
+                  maxLength={128}
+                >
+                  {registrationForm.password.length > 0 && (
+                    <div className="password-requirements" aria-live="polite">
+                      <p>Tu contraseña debe cumplir los siguientes requisitos:</p>
+                      <ul>
+                        {registrationPasswordRequirements.map((requirement) => (
+                          <li key={requirement.label} className={requirement.met ? 'met' : ''}>
+                            <span aria-hidden="true">{requirement.met ? '✓' : '○'}</span>
+                            {requirement.label}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </PasswordField>
+                <PasswordField
+                  id="registration-confirm-password"
+                  label="Confirmar contraseña"
+                  autoComplete="new-password"
+                  value={registrationForm.confirmPassword}
+                  onChange={(value) => setRegistrationForm({ ...registrationForm, confirmPassword: value })}
+                  maxLength={128}
+                  invalid={
+                    registrationForm.confirmPassword.length > 0 &&
+                    registrationForm.password !== registrationForm.confirmPassword
+                  }
+                >
+                  {registrationForm.confirmPassword.length > 0 && (
+                    <p
+                      id="registration-confirm-feedback"
+                      className={
+                        registrationForm.password === registrationForm.confirmPassword
+                          ? 'password-match'
+                          : 'password-mismatch'
+                      }
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {registrationForm.password === registrationForm.confirmPassword
+                        ? '✓ Las contraseñas coinciden.'
+                        : 'Las contraseñas no coinciden.'}
+                    </p>
+                  )}
+                </PasswordField>
               </div>
               <button
                 type="submit"
                 className="btn btn-primary btn-block"
-                disabled={registering}
+                disabled={registering || !isRegistrationFormValid}
               >
                 {registering ? 'Creando cuenta…' : 'Crear cuenta'}
               </button>
@@ -784,15 +938,13 @@ export function App() {
                   required
                 />
               </div>
-              <div className="form-group">
-                <label>Contraseña</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                />
-              </div>
+              <PasswordField
+                id="login-password"
+                label="Contraseña"
+                autoComplete="current-password"
+                value={password}
+                onChange={setPassword}
+              />
               <button type="submit" className="btn btn-primary btn-block">
                 Iniciar sesión segura
               </button>
@@ -866,7 +1018,7 @@ export function App() {
         <div className="sidebar-brand">
           <div className="brand-title">AR-PAYROLL</div>
           <div className="brand-subtitle">
-            Gestión tipo Planilla · PostgreSQL 16
+            Gestión de personal y liquidaciones
           </div>
         </div>
 
@@ -897,9 +1049,7 @@ export function App() {
         <div className="sidebar-footer">
           <div className="user-pill">
             <strong>{user.fullName}</strong>
-            <span>
-              {user.email} ({roleCode})
-            </span>
+            <span>{user.email}</span>
           </div>
           <button
             className="btn btn-secondary btn-sm btn-block"
@@ -970,11 +1120,8 @@ export function App() {
             )}
           </div>
 
-          <div className="topbar-security">
-            <strong style={{ marginRight: '1rem' }}>Hola Cr. {user.fullName}</strong>
-            <span className="badge badge-success">
-              🔒 RLS: {rlsInfo?.current_db_user ?? 'app_tenant_user'} · Sesión web
-            </span>
+          <div className="topbar-greeting">
+            <strong>Hola CR. {user.fullName}</strong>
           </div>
         </header>
 
@@ -1046,19 +1193,7 @@ export function App() {
                     {dashboardSummary?.payslipsCount ?? 0}
                   </strong>
                   <span className="text-muted">
-                    Con snapshot normativo inmutable
-                  </span>
-                </div>
-                <div className="kpi-card">
-                  <span className="kpi-label">
-                    Lotes Importados / Documentos
-                  </span>
-                  <strong className="kpi-value">
-                    {dashboardSummary?.stagingBatchesCount ?? 0} /{' '}
-                    {dashboardSummary?.documentsCount ?? 0}
-                  </strong>
-                  <span className="text-muted">
-                    Staging validado + Hash SHA-256
+                    Liquidaciones generadas y recibos emitidos
                   </span>
                 </div>
               </div>
@@ -1754,6 +1889,7 @@ export function App() {
                   className="btn btn-primary"
                   onClick={() => {
                     setManagedUserNotice(null);
+                    setError(null);
                     setShowManagedUserModal(true);
                   }}
                 >
@@ -1840,57 +1976,69 @@ export function App() {
               </button>
             </div>
             <form onSubmit={(event) => void handleCreateManagedUser(event)}>
-              <p className="text-muted">
-                La cuenta tendrá acceso únicamente a las empresas que cree. Los datos actuales seguirán asignados al OWNER.
-              </p>
-              <div className="form-grid-2">
-                <div className="form-group">
-                  <label htmlFor="managed-user-first-name">Nombre</label>
-                  <input
-                    id="managed-user-first-name"
-                    autoComplete="given-name"
-                    value={managedUserForm.firstName}
-                    onChange={(event) => setManagedUserForm({ ...managedUserForm, firstName: event.target.value })}
-                    required
-                    maxLength={80}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="managed-user-last-name">Apellido</label>
-                  <input
-                    id="managed-user-last-name"
-                    autoComplete="family-name"
-                    value={managedUserForm.lastName}
-                    onChange={(event) => setManagedUserForm({ ...managedUserForm, lastName: event.target.value })}
-                    required
-                    maxLength={80}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="managed-user-username">Usuario</label>
-                  <input
-                    id="managed-user-username"
-                    autoComplete="username"
-                    value={managedUserForm.username}
-                    onChange={(event) => setManagedUserForm({ ...managedUserForm, username: event.target.value })}
-                    required
-                    minLength={3}
-                    maxLength={30}
-                    pattern="[A-Za-z0-9._-]+"
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="managed-user-password">Contraseña inicial</label>
-                  <input
+              <div className="modal-body">
+                {error && <div className="alert-error" role="alert">{error}</div>}
+                <p className="text-muted">
+                  La cuenta tendrá acceso únicamente a las empresas que cree. Los datos actuales seguirán asignados al OWNER.
+                </p>
+                <div className="form-grid-2">
+                  <div className="form-group">
+                    <label htmlFor="managed-user-first-name">Nombre</label>
+                    <input
+                      id="managed-user-first-name"
+                      autoComplete="given-name"
+                      value={managedUserForm.firstName}
+                      onChange={(event) => setManagedUserForm({ ...managedUserForm, firstName: event.target.value })}
+                      required
+                      maxLength={80}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="managed-user-last-name">Apellido</label>
+                    <input
+                      id="managed-user-last-name"
+                      autoComplete="family-name"
+                      value={managedUserForm.lastName}
+                      onChange={(event) => setManagedUserForm({ ...managedUserForm, lastName: event.target.value })}
+                      required
+                      maxLength={80}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="managed-user-username">Usuario</label>
+                    <input
+                      id="managed-user-username"
+                      autoComplete="username"
+                      value={managedUserForm.username}
+                      onChange={(event) => setManagedUserForm({ ...managedUserForm, username: event.target.value })}
+                      required
+                      minLength={3}
+                      maxLength={30}
+                      pattern="[A-Za-z0-9._-]+"
+                    />
+                  </div>
+                  <PasswordField
                     id="managed-user-password"
-                    type="password"
+                    label="Contraseña inicial"
                     autoComplete="new-password"
                     value={managedUserForm.password}
-                    onChange={(event) => setManagedUserForm({ ...managedUserForm, password: event.target.value })}
-                    required
-                    minLength={8}
+                    onChange={(value) => setManagedUserForm({ ...managedUserForm, password: value })}
                     maxLength={128}
-                  />
+                  >
+                    {managedUserForm.password.length > 0 && (
+                      <div className="password-requirements" aria-live="polite">
+                        <p>Tu contraseña debe cumplir los siguientes requisitos:</p>
+                        <ul>
+                          {managedUserPasswordRequirements.map((requirement) => (
+                            <li key={requirement.label} className={requirement.met ? 'met' : ''}>
+                              <span aria-hidden="true">{requirement.met ? '✓' : '○'}</span>
+                              {requirement.label}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </PasswordField>
                 </div>
               </div>
               <div className="modal-footer">
@@ -1902,7 +2050,11 @@ export function App() {
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-primary" disabled={creatingManagedUser}>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={creatingManagedUser || !isManagedUserFormValid}
+                >
                   {creatingManagedUser ? 'Creando…' : 'Crear cuenta'}
                 </button>
               </div>
@@ -1918,14 +2070,17 @@ export function App() {
             <div className="modal-header">
               <h3>{editingCompany ? 'Editar Empresa' : 'Nueva Empresa'}</h3>
               <button
+                type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => setShowCompanyModal(false)}
+                disabled={savingCompany}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={(e) => void handleSaveCompany(e)}>
               <div className="modal-body">
+                {error && <div className="alert-error" role="alert">{error}</div>}
                 <h4>1. Identificación Fiscal y Legal</h4>
                 <div className="form-grid-2">
                   <div className="form-group">
@@ -2005,11 +2160,16 @@ export function App() {
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => setShowCompanyModal(false)}
+                  disabled={savingCompany}
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  Guardar en PostgreSQL
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={savingCompany}
+                >
+                  {savingCompany ? 'Guardando…' : 'Guardar empresa'}
                 </button>
               </div>
             </form>
@@ -2042,6 +2202,59 @@ export function App() {
             void loadWorkspaceData(selectedCompanyId);
           }}
         />
+      )}
+
+      {confirmationDialog && (
+        <div className="modal-backdrop">
+          <div
+            className="modal-card modal-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirmation-dialog-title"
+            aria-describedby="confirmation-dialog-message"
+          >
+            <div className="modal-header">
+              <h3 id="confirmation-dialog-title">{confirmationDialog.title}</h3>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setConfirmationDialog(null)}
+                disabled={confirmingAction}
+                aria-label="Cerrar"
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              <p
+                id="confirmation-dialog-message"
+                className="text-muted confirmation-message"
+              >
+                {confirmationDialog.message}
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfirmationDialog(null)}
+                disabled={confirmingAction}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={`btn btn-${confirmationDialog.tone}`}
+                onClick={() => void confirmPendingAction()}
+                disabled={confirmingAction}
+              >
+                {confirmingAction
+                  ? 'Procesando…'
+                  : confirmationDialog.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

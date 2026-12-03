@@ -62,6 +62,7 @@ export function ImportWizardModal({
   };
 
   const handleAnalyzeFile = async (sheetOverride?: string) => {
+    if (loading) return;
     if (!selectedFile) {
       setError('Seleccione un archivo Excel (.xlsx, .xlsm), CSV (.csv) o PDF (.pdf).');
       return;
@@ -115,7 +116,7 @@ export function ImportWizardModal({
     rowDataFallback: Record<string, string>,
     duplicateResolution?: DuplicateResolutionPolicy
   ) => {
-    if (!batch) return;
+    if (!batch || loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -135,7 +136,7 @@ export function ImportWizardModal({
   };
 
   const handleConfirmBatch = async () => {
-    if (!batch) return;
+    if (!batch || loading) return;
     setLoading(true);
     setError(null);
     try {
@@ -191,7 +192,7 @@ export function ImportWizardModal({
           ))}
         </div>
 
-        {error && <div className="alert-error">{error}</div>}
+        {error && <div className="alert-error" role="alert">{error}</div>}
 
         <div className="modal-body">
           {step === 1 && (

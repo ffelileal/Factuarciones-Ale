@@ -83,6 +83,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
 
   // Create Period Modal State
   const [showNewPeriodModal, setShowNewPeriodModal] = useState(false);
+  const [creatingPeriod, setCreatingPeriod] = useState(false);
   const [newPeriodYear, setNewPeriodYear] = useState(2026);
   const [newPeriodMonth, setNewPeriodMonth] = useState(10);
   const [newPeriodModality, setNewPeriodModality] = useState<
@@ -179,10 +180,18 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
     setNoveltyDrafts(nextDrafts);
   }, [workspace, selectedPeriodId, employees]);
 
-  async function handleCreatePeriod(e: React.FormEvent) {
-    e.preventDefault();
+  function openNewPeriodModal() {
     setError(null);
     setNotice(null);
+    setShowNewPeriodModal(true);
+  }
+
+  async function handleCreatePeriod(e: React.FormEvent) {
+    e.preventDefault();
+    if (creatingPeriod) return;
+    setError(null);
+    setNotice(null);
+    setCreatingPeriod(true);
     try {
       const res = await apiClient.createPayrollPeriod(companyId, {
         year: newPeriodYear,
@@ -199,6 +208,8 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
       setError(
         err instanceof Error ? err.message : 'No se pudo abrir el período.'
       );
+    } finally {
+      setCreatingPeriod(false);
     }
   }
 
@@ -242,7 +253,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
         await loadPayrollWorkspace(selectedPeriodId);
         onChangeTab('LIQUIDACIONES');
       } else {
-        setNotice('Novedades del período guardadas en PostgreSQL.');
+        setNotice('Novedades del período guardadas correctamente.');
         await loadPayrollWorkspace(selectedPeriodId);
       }
     } catch (err) {
@@ -275,7 +286,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
     try {
       await apiClient.approvePayroll(companyId, payrollId);
       setNotice(
-        'Liquidación aprobada y sellada como INMUTABLE. Los recibos quedaron protegidos por trigger en PostgreSQL 16.'
+        'Liquidación aprobada y sellada como INMUTABLE. Los recibos quedaron protegidos por los controles del sistema.'
       );
       await loadPayrollWorkspace(selectedPeriodId);
       await onRefreshCompany();
@@ -374,7 +385,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
               </select>
               <button
                 className="btn btn-secondary btn-sm"
-                onClick={() => setShowNewPeriodModal(true)}
+                onClick={openNewPeriodModal}
               >
                 + Nuevo período
               </button>
@@ -584,7 +595,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
             <div className="toolbar-right">
               <button
                 className="btn btn-secondary btn-sm"
-                onClick={() => setShowNewPeriodModal(true)}
+                onClick={openNewPeriodModal}
               >
                 + Abrir Nuevo Período
               </button>
@@ -1091,7 +1102,9 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
       {showNewPeriodModal && (
         <div
           className="modal-backdrop"
-          onClick={() => setShowNewPeriodModal(false)}
+          onClick={() => {
+            if (!creatingPeriod) setShowNewPeriodModal(false);
+          }}
         >
           <div
             className="modal-window modal-sm"
@@ -1102,12 +1115,14 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
               <button
                 className="btn-close"
                 onClick={() => setShowNewPeriodModal(false)}
+                disabled={creatingPeriod}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={(e) => void handleCreatePeriod(e)}>
               <div className="modal-body">
+                {error && <div className="alert-error" role="alert">{error}</div>}
                 <div className="form-grid-3">
                   <div className="form-group">
                     <label>Año *</label>
@@ -1158,11 +1173,18 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => setShowNewPeriodModal(false)}
+                  disabled={creatingPeriod}
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  Crear Período e Inicializar Novedades
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={creatingPeriod}
+                >
+                  {creatingPeriod
+                    ? 'Creando período…'
+                    : 'Crear Período e Inicializar Novedades'}
                 </button>
               </div>
             </form>

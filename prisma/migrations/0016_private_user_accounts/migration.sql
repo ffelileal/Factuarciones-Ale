@@ -1,10 +1,3 @@
-TRUNCATE TABLE public.companies CASCADE;
-TRUNCATE TABLE public.documents CASCADE;
-TRUNCATE TABLE public.import_staging_batches CASCADE;
-TRUNCATE TABLE public.arca_concept_mappings;
-TRUNCATE TABLE public.audit_logs;
-TRUNCATE TABLE public.tenant_backup_artifacts;
-
 CREATE OR REPLACE FUNCTION auth_internal.can_access_company(
     p_tenant_id UUID,
     p_company_id UUID
@@ -178,7 +171,7 @@ DROP FUNCTION auth_internal.list_registration_workspaces();
 DROP FUNCTION auth_internal.request_user_registration(VARCHAR, VARCHAR, VARCHAR, VARCHAR, TEXT);
 DROP FUNCTION auth_internal.switch_session_tenant(CHAR(64), UUID);
 
-CREATE FUNCTION auth_internal.request_user_registration(
+CREATE OR REPLACE FUNCTION auth_internal.request_user_registration(
     p_first_name VARCHAR,
     p_last_name VARCHAR,
     p_username VARCHAR,

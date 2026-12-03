@@ -340,6 +340,7 @@ export function EmployeesSpreadsheetGrid({
 
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingCell) return;
     setSavingCell(true);
     setFeedback(null);
     try {
@@ -433,7 +434,10 @@ export function EmployeesSpreadsheetGrid({
           </button>
           <button
             className="btn btn-primary"
-            onClick={() => setShowNewModal(true)}
+            onClick={() => {
+              setFeedback(null);
+              setShowNewModal(true);
+            }}
           >
             + Nuevo empleado
           </button>
@@ -780,14 +784,21 @@ export function EmployeesSpreadsheetGrid({
             <div className="modal-header">
               <h3>Nuevo Empleado — {companyName}</h3>
               <button
+                type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => setShowNewModal(false)}
+                disabled={savingCell}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={(e) => void handleCreateEmployee(e)}>
               <div className="modal-body">
+                {feedback?.type === 'err' && (
+                  <div className="alert-error" role="alert">
+                    {feedback.text}
+                  </div>
+                )}
                 <div className="form-grid-2">
                   <div className="form-group">
                     <label>Legajo</label>
@@ -940,6 +951,7 @@ export function EmployeesSpreadsheetGrid({
                   type="button"
                   className="btn btn-secondary"
                   onClick={() => setShowNewModal(false)}
+                  disabled={savingCell}
                 >
                   Cancelar
                 </button>

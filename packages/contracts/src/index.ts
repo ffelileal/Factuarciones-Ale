@@ -48,6 +48,55 @@ export function formatCuitOrCuil(raw: string): string {
 export const RoleCodeSchema = z.enum(['OWNER', 'ADMIN', 'LIQUIDATOR', 'VIEWER']);
 export type RoleCode = z.infer<typeof RoleCodeSchema>;
 
+const passwordRequirements = [
+  {
+    label: 'Al menos 8 caracteres',
+    message: 'La contraseña debe tener al menos 8 caracteres',
+    isMet: (password: string) => Array.from(password).length >= 8,
+  },
+  {
+    label: 'Una letra mayúscula',
+    message: 'La contraseña debe incluir una letra mayúscula',
+    isMet: (password: string) => /\p{Lu}/u.test(password),
+  },
+  {
+    label: 'Una letra minúscula',
+    message: 'La contraseña debe incluir una letra minúscula',
+    isMet: (password: string) => /\p{Ll}/u.test(password),
+  },
+  {
+    label: 'Al menos un número',
+    message: 'La contraseña debe incluir al menos un número',
+    isMet: (password: string) => /\p{N}/u.test(password),
+  },
+  {
+    label: 'Al menos un carácter especial',
+    message: 'La contraseña debe incluir al menos un carácter especial',
+    isMet: (password: string) => /[^\p{L}\p{N}]/u.test(password),
+  },
+] as const;
+
+export function getPasswordRequirements(password: string) {
+  return passwordRequirements.map(({ label, isMet }) => ({
+    label,
+    met: isMet(password),
+  }));
+}
+
+export const PasswordSchema = z
+  .string()
+  .max(128, 'La contraseña no puede superar 128 caracteres')
+  .superRefine((password, context) => {
+    for (const requirement of passwordRequirements) {
+      if (!requirement.isMet(password)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: requirement.message,
+        });
+      }
+    }
+  });
+
 export const LoginRequestSchema = z.object({
   email: z
     .string()
@@ -85,7 +134,7 @@ export const CreateManagedUserRequestSchema = z.object({
     .min(3, 'El usuario debe tener al menos 3 caracteres')
     .max(30, 'El usuario no puede superar 30 caracteres')
     .regex(/^[a-zA-Z0-9._-]+$/, 'El usuario solo puede contener letras, números, punto, guion y guion bajo'),
-  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(128),
+  password: PasswordSchema,
 });
 export type CreateManagedUserRequestDto = z.infer<typeof CreateManagedUserRequestSchema>;
 

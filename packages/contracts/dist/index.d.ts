@@ -28,6 +28,11 @@ export declare function isValidArgentineCuitOrCuil(raw: string): boolean;
 export declare function formatCuitOrCuil(raw: string): string;
 export declare const RoleCodeSchema: z.ZodEnum<["OWNER", "ADMIN", "LIQUIDATOR", "VIEWER"]>;
 export type RoleCode = z.infer<typeof RoleCodeSchema>;
+export declare function getPasswordRequirements(password: string): {
+    label: "Al menos 8 caracteres" | "Una letra mayúscula" | "Una letra minúscula" | "Al menos un número" | "Al menos un carácter especial";
+    met: boolean;
+}[];
+export declare const PasswordSchema: z.ZodEffects<z.ZodString, string, string>;
 export declare const LoginRequestSchema: z.ZodObject<{
     email: z.ZodEffects<z.ZodString, string, string>;
     password: z.ZodString;
@@ -83,7 +88,7 @@ export declare const CreateManagedUserRequestSchema: z.ZodObject<{
     firstName: z.ZodString;
     lastName: z.ZodString;
     username: z.ZodString;
-    password: z.ZodString;
+    password: z.ZodEffects<z.ZodString, string, string>;
 }, "strip", z.ZodTypeAny, {
     password: string;
     firstName: string;
@@ -100,7 +105,7 @@ export declare const RegisterUserRequestSchema: z.ZodEffects<z.ZodObject<{
     firstName: z.ZodString;
     lastName: z.ZodString;
     username: z.ZodString;
-    password: z.ZodString;
+    password: z.ZodEffects<z.ZodString, string, string>;
 } & {
     confirmPassword: z.ZodString;
 }, "strip", z.ZodTypeAny, {

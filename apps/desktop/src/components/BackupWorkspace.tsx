@@ -209,7 +209,7 @@ export function BackupWorkspace({ roleCode }: { roleCode: string | null }) {
         <ul>
           <li>El Excel contiene tus registros y relaciones; no incluye contraseñas, tokens ni secretos.</li>
           <li>Los documentos se exportan como metadatos. Los binarios originales no están almacenados por el sistema.</li>
-          <li>El respaldo completo de PostgreSQL es una tarea de operaciones y no se descarga desde esta pantalla.</li>
+          <li>El respaldo completo de la base de datos es una tarea de operaciones y no se descarga desde esta pantalla.</li>
           <li>La generación es manual: no hay respaldos automáticos programados ni restauración desde la aplicación.</li>
         </ul>
       </div>

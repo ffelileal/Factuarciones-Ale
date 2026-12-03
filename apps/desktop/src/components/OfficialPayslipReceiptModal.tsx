@@ -1048,7 +1048,7 @@ export const OfficialPayslipReceiptModal: React.FC<Props> = ({
     <div className="modal-backdrop" onClick={onClose}>
       <div
         className="modal-window"
-        style={{ width: '96vw', maxWidth: '1420px', maxHeight: '94vh' }}
+        style={{ width: '96vw', maxWidth: '1420px' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
