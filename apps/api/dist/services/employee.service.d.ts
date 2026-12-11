@@ -34,11 +34,10 @@ export declare class EmployeeService {
      */
     createEmployee(client: pg.PoolClient, ctx: ActivatedSessionContext, companyId: string, body: CreateEmployeeRequestDto, ipAddress?: string): Promise<{
         id: string;
-        firstName: string;
-        lastName: string;
-        updatedAt: string;
         companyId: string;
         legajo: string;
+        lastName: string;
+        firstName: string;
         cuil: string;
         dni: string;
         hireDate: string;
@@ -59,10 +58,11 @@ export declare class EmployeeService {
         remunerationModality: "JORNALIZADO" | "MENSUALIZADO";
         remunerationUnit: "HORA" | "DIA" | "MES";
         paymentFrequency: "SEMANAL" | "QUINCENAL" | "MENSUAL";
-        employmentStatus: "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
+        employmentStatus: "ACTIVE" | "SUSPENDED" | "ON_LEAVE" | "TERMINATED";
         obraSocialCode: string;
         obraSocialName: string;
         isUnionMember: boolean;
+        updatedAt: string;
     }>;
     /**
      * Actualiza un empleado desde una celda en línea (tipo Excel) o desde su Ficha Individual,
@@ -70,11 +70,10 @@ export declare class EmployeeService {
      */
     updateEmployee(client: pg.PoolClient, ctx: ActivatedSessionContext, companyId: string, employeeId: string, body: InlineUpdateEmployeeRequestDto, ipAddress?: string): Promise<{
         id: string;
-        firstName: string;
-        lastName: string;
-        updatedAt: string;
         companyId: string;
         legajo: string;
+        lastName: string;
+        firstName: string;
         cuil: string;
         dni: string;
         hireDate: string;
@@ -95,21 +94,21 @@ export declare class EmployeeService {
         remunerationModality: "JORNALIZADO" | "MENSUALIZADO";
         remunerationUnit: "HORA" | "DIA" | "MES";
         paymentFrequency: "SEMANAL" | "QUINCENAL" | "MENSUAL";
-        employmentStatus: "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
+        employmentStatus: "ACTIVE" | "SUSPENDED" | "ON_LEAVE" | "TERMINATED";
         obraSocialCode: string;
         obraSocialName: string;
         isUnionMember: boolean;
+        updatedAt: string;
     }>;
     /**
      * Ejecuta acciones masivas seguras sobre múltiples empleados seleccionados en la grilla.
      */
     bulkUpdateEmployees(client: pg.PoolClient, ctx: ActivatedSessionContext, companyId: string, body: BulkEmployeeActionRequestDto, ipAddress?: string): Promise<{
         id: string;
-        firstName: string;
-        lastName: string;
-        updatedAt: string;
         companyId: string;
         legajo: string;
+        lastName: string;
+        firstName: string;
         cuil: string;
         dni: string;
         hireDate: string;
@@ -130,10 +129,11 @@ export declare class EmployeeService {
         remunerationModality: "JORNALIZADO" | "MENSUALIZADO";
         remunerationUnit: "HORA" | "DIA" | "MES";
         paymentFrequency: "SEMANAL" | "QUINCENAL" | "MENSUAL";
-        employmentStatus: "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
+        employmentStatus: "ACTIVE" | "SUSPENDED" | "ON_LEAVE" | "TERMINATED";
         obraSocialCode: string;
         obraSocialName: string;
         isUnionMember: boolean;
+        updatedAt: string;
     }[]>;
     /**
      * Obtiene la Ficha Individual Completa del Empleado con sus 10 secciones.

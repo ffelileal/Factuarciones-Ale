@@ -20,12 +20,13 @@ async function main() {
 
   try {
     await client.query(`
-      CREATE TABLE IF NOT EXISTS _schema_migrations (
+      CREATE TABLE IF NOT EXISTS public._schema_migrations (
         migration_name VARCHAR(255) PRIMARY KEY,
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
-      ALTER TABLE _schema_migrations NO FORCE ROW LEVEL SECURITY;
-      ALTER TABLE _schema_migrations DISABLE ROW LEVEL SECURITY;
+      ALTER TABLE public._schema_migrations ENABLE ROW LEVEL SECURITY;
+      REVOKE ALL PRIVILEGES ON TABLE public._schema_migrations
+        FROM PUBLIC, anon, authenticated, app_tenant_user, service_role;
     `);
 
     const migrationsDir = path.resolve(__dirname, '../prisma/migrations');
@@ -37,7 +38,7 @@ async function main() {
 
     for (const folder of folders) {
       const check = await client.query(
-        'SELECT 1 FROM _schema_migrations WHERE migration_name = $1',
+        'SELECT 1 FROM public._schema_migrations WHERE migration_name = $1',
         [folder],
       );
       if (check.rowCount && check.rowCount > 0) {
@@ -50,9 +51,21 @@ async function main() {
 
       console.log(`[Migración] Aplicando ${folder}...`);
       await client.query('BEGIN');
+      if (folder === '0002_rls_and_immutability_triggers') {
+        const appTenantPassword = process.env.APP_TENANT_PASSWORD;
+        if (!appTenantPassword) {
+          throw new Error(
+            'APP_TENANT_PASSWORD es requerida para provisionar app_tenant_user durante 0002_rls_and_immutability_triggers',
+          );
+        }
+        await client.query(
+          `SELECT set_config('app.app_tenant_password', $1, false)`,
+          [appTenantPassword],
+        );
+      }
       await client.query(sql);
       await client.query(
-        'INSERT INTO _schema_migrations (migration_name) VALUES ($1)',
+        'INSERT INTO public._schema_migrations (migration_name) VALUES ($1)',
         [folder],
       );
       await client.query('COMMIT');

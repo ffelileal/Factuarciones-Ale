@@ -1,19 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UserService } from './user.service.js';
 import { verifyPassword } from './password.js';
-const ownerContext = {
+const globalAdminContext = {
     sessionId: 'session-id',
     userId: 'owner-id',
-    userEmail: 'owner@example.test',
-    userFullName: 'Owner',
+    userEmail: process.env.MASTER_EMAIL ?? 'felileal.dev@gmail.com',
+    userFullName: 'Global Admin',
     activeTenantId: 'tenant-a',
     tenantName: 'Workspace A',
     tenantSlug: 'workspace-a',
     membershipId: 'membership-id',
+    roleCode: 'VIEWER',
+};
+const tenantOwnerContext = {
+    ...globalAdminContext,
+    userId: 'tenant-owner-id',
+    userEmail: 'owner@example.test',
+    userFullName: 'Owner',
     roleCode: 'OWNER',
 };
-describe('administración de usuarios', () => {
-    it('crea usuarios solo para OWNER y almacena una contraseña cifrada', async () => {
+describe('administración global de usuarios', () => {
+    it('crea cuentas para el administrador configurado y almacena una contraseña cifrada', async () => {
         const query = vi.fn().mockResolvedValue({
             rows: [{
                     user_id: 'new-user-id',
@@ -29,7 +36,7 @@ describe('administración de usuarios', () => {
             username: 'ana',
             password: 'temporary-password',
         };
-        const user = await service.createManagedUser({ query }, ownerContext, input);
+        const user = await service.createManagedUser({ query }, globalAdminContext, input);
         const [sql, params] = query.mock.calls[0];
         expect(sql).toContain('auth_internal.create_managed_user');
         expect(params.slice(0, 3)).toEqual(['Ana', 'Ejemplo', 'ana']);
@@ -42,10 +49,10 @@ describe('administración de usuarios', () => {
             tenant_id: 'tenant-a',
         });
     });
-    it('rechaza la creación de usuarios para roles distintos de OWNER', async () => {
+    it('rechaza a un OWNER de tenant que no sea la identidad global configurada', async () => {
         const query = vi.fn();
         const service = new UserService();
-        await expect(service.createManagedUser({ query }, { ...ownerContext, roleCode: 'ADMIN' }, {
+        await expect(service.createManagedUser({ query }, tenantOwnerContext, {
             firstName: 'Ana',
             lastName: 'Ejemplo',
             username: 'ana',
@@ -56,31 +63,31 @@ describe('administración de usuarios', () => {
     it('informa si el nombre de usuario ya existe', async () => {
         const query = vi.fn().mockRejectedValue(new Error('USERNAME_ALREADY_EXISTS'));
         const service = new UserService();
-        await expect(service.createManagedUser({ query }, ownerContext, {
+        await expect(service.createManagedUser({ query }, globalAdminContext, {
             firstName: 'Ana',
             lastName: 'Ejemplo',
             username: 'ana',
             password: 'temporary-password',
         })).rejects.toMatchObject({ statusCode: 409 });
     });
-    it('aprueba una solicitud pendiente del espacio del OWNER', async () => {
+    it('permite al administrador global aprobar una solicitud pendiente', async () => {
         const query = vi.fn().mockResolvedValue({
             rows: [{ approved_user_id: 'pending-user-id', membership_status: 'ACTIVE' }],
         });
         const service = new UserService();
-        await expect(service.approvePendingUser({ query }, ownerContext, 'pending-user-id')).resolves.toEqual({
+        await expect(service.approvePendingUser({ query }, globalAdminContext, 'pending-user-id')).resolves.toEqual({
             approved_user_id: 'pending-user-id',
             membership_status: 'ACTIVE',
         });
         expect(query).toHaveBeenCalledWith('SELECT * FROM auth_internal.approve_pending_registration($1::UUID)', ['pending-user-id']);
     });
-    it('no permite aprobar solicitudes a roles distintos de OWNER', async () => {
+    it('no permite aprobar solicitudes a un OWNER de tenant no autorizado', async () => {
         const query = vi.fn();
         const service = new UserService();
-        await expect(service.approvePendingUser({ query }, { ...ownerContext, roleCode: 'ADMIN' }, 'pending-user-id')).rejects.toMatchObject({ statusCode: 403 });
+        await expect(service.approvePendingUser({ query }, tenantOwnerContext, 'pending-user-id')).rejects.toMatchObject({ statusCode: 403 });
         expect(query).not.toHaveBeenCalled();
     });
-    it('lista usuarios existentes para OWNER', async () => {
+    it('lista usuarios para la identidad global aunque el rol tenant sea distinto', async () => {
         const query = vi.fn().mockResolvedValue({
             rows: [{
                     user_id: 'user-id',
@@ -92,7 +99,7 @@ describe('administración de usuarios', () => {
                 }],
         });
         const service = new UserService();
-        const users = await service.listManagedUsers({ query }, ownerContext);
+        const users = await service.listManagedUsers({ query }, globalAdminContext);
         expect(query).toHaveBeenCalledWith('SELECT * FROM auth_internal.list_managed_users()');
         expect(users).toEqual([{
                 id: 'user-id',
@@ -103,10 +110,16 @@ describe('administración de usuarios', () => {
                 created_at: '2026-01-01T00:00:00.000Z',
             }]);
     });
-    it('no permite administrar usuarios a roles distintos de OWNER', async () => {
+    it('deniega el listado a un OWNER de tenant no autorizado', async () => {
         const query = vi.fn();
         const service = new UserService();
-        await expect(service.listManagedUsers({ query }, { ...ownerContext, roleCode: 'ADMIN' })).rejects.toMatchObject({ statusCode: 403 });
+        await expect(service.listManagedUsers({ query }, tenantOwnerContext)).rejects.toMatchObject({ statusCode: 403 });
+        expect(query).not.toHaveBeenCalled();
+    });
+    it('deniega la administración a usuarios sin la identidad global', async () => {
+        const query = vi.fn();
+        const service = new UserService();
+        await expect(service.removeManagedUser({ query }, { ...tenantOwnerContext, roleCode: null }, 'managed-user-id')).rejects.toMatchObject({ statusCode: 403 });
         expect(query).not.toHaveBeenCalled();
     });
 });

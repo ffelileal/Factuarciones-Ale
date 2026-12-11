@@ -123,6 +123,10 @@ npm run build:desktop
 npm run test
 ```
 
+Para provisionar una base nueva, configure `APP_TENANT_PASSWORD` en el entorno de
+migración como secreto separado. No agregue contraseñas en archivos SQL ni en el
+repositorio. La aplicación nunca usa un rol con `BYPASSRLS`.
+
 ## Validaciones realizadas
 
 - Build de contratos: correcto.

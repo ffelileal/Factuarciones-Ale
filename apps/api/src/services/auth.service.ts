@@ -8,6 +8,7 @@ import {
 } from '../db/pool.js';
 import type { LoginResponseDto, RegisterUserRequestDto } from '@ar-payroll/contracts';
 import { hashPassword, verifyPassword } from './password.js';
+import { isGlobalAdminEmail } from './global-admin-identity.js';
 export { hashPassword, verifyPassword };
 
 export class AuthService {
@@ -33,10 +34,8 @@ export class AuthService {
       return { status: 'ACTIVE' };
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
-      if (error instanceof pg.DatabaseError) {
-        if (error.message.includes('USERNAME_ALREADY_EXISTS')) {
-          throw new AuthenticationError('Ese nombre de usuario ya está registrado.', 409);
-        }
+      if (error instanceof pg.DatabaseError && error.message.includes('USERNAME_ALREADY_EXISTS')) {
+        throw new AuthenticationError('Ese nombre de usuario ya está registrado.', 409);
       }
       throw error;
     } finally {
@@ -119,6 +118,10 @@ export class AuthService {
 
   async getMe(rawToken: string) {
     return withAuthenticatedTransaction(rawToken, false, async (client, ctx) => {
+      const passwordState = await client.query<{ must_change_password: boolean }>(
+        'SELECT must_change_password FROM public.users WHERE id = $1',
+        [ctx.userId],
+      );
       const rlsVerification = await client.query<{
         current_db_user: string;
       }>(
@@ -133,9 +136,33 @@ export class AuthService {
         },
         hasActiveAccount: ctx.activeTenantId !== null,
         roleCode: ctx.roleCode,
+        isGlobalAdmin: isGlobalAdminEmail(ctx.userEmail),
+        mustChangePassword: passwordState.rows[0]?.must_change_password ?? false,
         rlsContext: rlsVerification.rows[0],
       };
-    });
+    }, { allowPasswordChange: true });
+  }
+
+  async changeOwnPassword(
+    rawToken: string,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<{ changed: true }> {
+    return withAuthenticatedTransaction(rawToken, false, async (client, ctx) => {
+      const user = await client.query<{ password_hash: string }>(
+        'SELECT password_hash FROM public.users WHERE id = $1',
+        [ctx.userId],
+      );
+      if (!user.rows[0] || !verifyPassword(currentPassword, user.rows[0].password_hash)) {
+        throw new AuthenticationError('La contraseña actual es incorrecta.', 403);
+      }
+
+      await client.query(
+        'SELECT auth_internal.change_own_password($1::UUID, $2::TEXT)',
+        [ctx.sessionId, hashPassword(newPassword)],
+      );
+      return { changed: true };
+    }, { allowPasswordChange: true });
   }
 
   async logout(rawToken: string): Promise<void> {

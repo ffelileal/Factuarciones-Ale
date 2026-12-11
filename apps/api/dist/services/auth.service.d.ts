@@ -19,9 +19,14 @@ export declare class AuthService {
         };
         hasActiveAccount: boolean;
         roleCode: string | null;
+        isGlobalAdmin: boolean;
+        mustChangePassword: boolean;
         rlsContext: {
             current_db_user: string;
         };
+    }>;
+    changeOwnPassword(rawToken: string, currentPassword: string, newPassword: string): Promise<{
+        changed: true;
     }>;
     logout(rawToken: string): Promise<void>;
 }

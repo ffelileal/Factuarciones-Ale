@@ -6,7 +6,8 @@
     "node": "22.x"
   },
   "overrides": {
-    "cookie": "1.0.2"
+    "cookie": "1.0.2",
+    "effect": "^3.22.1"
   },
   "description": "Sistema web de gestión de personal y liquidación de sueldos para Argentina",
   "workspaces": [
@@ -26,28 +27,30 @@
     "build:api": "npm --workspace=@ar-payroll/api run build",
     "build:desktop": "npm --workspace=@ar-payroll/desktop run build",
     "db:migrate": "npx tsx scripts/pg-service.ts ensure && npx tsx scripts/apply-migrations.ts",
-    "db:seed": "npx tsx scripts/pg-service.ts ensure && npx tsx prisma/seed.ts",
+    "db:seed": "npx tsx scripts/pg-service.ts ensure && npx tsx prisma/seed.mts",
+    "test:seed": "npx tsx scripts/seed-test.mts",
     "user:create-master": "npx tsx scripts/create-master-user.ts",
     "backup:create": "npx tsx scripts/pg-service.ts ensure && npx tsx scripts/backup-full-encrypted.ts",
     "backup:restore": "npx tsx scripts/pg-service.ts ensure && npx tsx scripts/restore-and-verify.ts",
-    "test": "npx tsx scripts/pg-service.ts ensure && vitest run --no-file-parallelism --dir apps/api",
-    "test:phase2": "npx tsx scripts/pg-service.ts ensure && vitest run --no-file-parallelism --dir apps/api"
+    "test": "npx tsx scripts/pg-service.ts ensure && vitest run --no-file-parallelism --dir apps/api --exclude \"**/dist/**\"",
+    "test:phase2": "npx tsx scripts/pg-service.ts ensure && vitest run --no-file-parallelism --dir apps/api --exclude \"**/dist/**\""
   },
   "dependencies": {
-    "@prisma/client": "^6.4.1",
+    "@prisma/client": "^7.10.1",
     "decimal.js": "^10.6.0",
     "fastify": "^5.2.1",
     "@fastify/cors": "^10.0.2",
     "@fastify/rate-limit": "^10.2.1",
     "pg": "^8.13.3",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
     "@types/pg": "^8.11.11",
-    "prisma": "^6.4.1",
+    "prisma": "^7.10.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
-    "vitest": "^3.0.6"
+    "vitest": "^4.1.12",
+    "vite": "^6.4.6"
   }
 }

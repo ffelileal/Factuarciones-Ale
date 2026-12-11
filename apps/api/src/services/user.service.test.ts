@@ -5,20 +5,28 @@ import { describe, expect, it, vi } from 'vitest';
 import { UserService } from './user.service.js';
 import { verifyPassword } from './password.js';
 
-const ownerContext: ActivatedSessionContext = {
+const globalAdminContext: ActivatedSessionContext = {
   sessionId: 'session-id',
   userId: 'owner-id',
-  userEmail: 'owner@example.test',
-  userFullName: 'Owner',
+  userEmail: process.env.MASTER_EMAIL ?? 'felileal.dev@gmail.com',
+  userFullName: 'Global Admin',
   activeTenantId: 'tenant-a',
   tenantName: 'Workspace A',
   tenantSlug: 'workspace-a',
   membershipId: 'membership-id',
+  roleCode: 'VIEWER',
+};
+
+const tenantOwnerContext: ActivatedSessionContext = {
+  ...globalAdminContext,
+  userId: 'tenant-owner-id',
+  userEmail: 'owner@example.test',
+  userFullName: 'Owner',
   roleCode: 'OWNER',
 };
 
-describe('administración de usuarios', () => {
-  it('crea usuarios solo para OWNER y almacena una contraseña cifrada', async () => {
+describe('administración global de usuarios', () => {
+  it('crea cuentas para el administrador configurado y almacena una contraseña cifrada', async () => {
     const query = vi.fn().mockResolvedValue({
       rows: [{
         user_id: 'new-user-id',
@@ -37,7 +45,7 @@ describe('administración de usuarios', () => {
 
     const user = await service.createManagedUser(
       { query } as unknown as PoolClient,
-      ownerContext,
+      globalAdminContext,
       input,
     );
 
@@ -54,13 +62,13 @@ describe('administración de usuarios', () => {
     });
   });
 
-  it('rechaza la creación de usuarios para roles distintos de OWNER', async () => {
+  it('rechaza a un OWNER de tenant que no sea la identidad global configurada', async () => {
     const query = vi.fn();
     const service = new UserService();
 
     await expect(service.createManagedUser(
       { query } as unknown as PoolClient,
-      { ...ownerContext, roleCode: 'ADMIN' },
+      tenantOwnerContext,
       {
         firstName: 'Ana',
         lastName: 'Ejemplo',
@@ -77,7 +85,7 @@ describe('administración de usuarios', () => {
 
     await expect(service.createManagedUser(
       { query } as unknown as PoolClient,
-      ownerContext,
+      globalAdminContext,
       {
         firstName: 'Ana',
         lastName: 'Ejemplo',
@@ -87,7 +95,7 @@ describe('administración de usuarios', () => {
     )).rejects.toMatchObject({ statusCode: 409 });
   });
 
-  it('aprueba una solicitud pendiente del espacio del OWNER', async () => {
+  it('permite al administrador global aprobar una solicitud pendiente', async () => {
     const query = vi.fn().mockResolvedValue({
       rows: [{ approved_user_id: 'pending-user-id', membership_status: 'ACTIVE' }],
     });
@@ -95,7 +103,7 @@ describe('administración de usuarios', () => {
 
     await expect(service.approvePendingUser(
       { query } as unknown as PoolClient,
-      ownerContext,
+      globalAdminContext,
       'pending-user-id',
     )).resolves.toEqual({
       approved_user_id: 'pending-user-id',
@@ -107,19 +115,19 @@ describe('administración de usuarios', () => {
     );
   });
 
-  it('no permite aprobar solicitudes a roles distintos de OWNER', async () => {
+  it('no permite aprobar solicitudes a un OWNER de tenant no autorizado', async () => {
     const query = vi.fn();
     const service = new UserService();
 
     await expect(service.approvePendingUser(
       { query } as unknown as PoolClient,
-      { ...ownerContext, roleCode: 'ADMIN' },
+      tenantOwnerContext,
       'pending-user-id',
     )).rejects.toMatchObject({ statusCode: 403 });
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('lista usuarios existentes para OWNER', async () => {
+  it('lista usuarios para la identidad global aunque el rol tenant sea distinto', async () => {
     const query = vi.fn().mockResolvedValue({
       rows: [{
         user_id: 'user-id',
@@ -134,7 +142,7 @@ describe('administración de usuarios', () => {
 
     const users = await service.listManagedUsers(
       { query } as unknown as PoolClient,
-      ownerContext,
+      globalAdminContext,
     );
 
     expect(query).toHaveBeenCalledWith('SELECT * FROM auth_internal.list_managed_users()');
@@ -148,13 +156,25 @@ describe('administración de usuarios', () => {
     }]);
   });
 
-  it('no permite administrar usuarios a roles distintos de OWNER', async () => {
+  it('deniega el listado a un OWNER de tenant no autorizado', async () => {
     const query = vi.fn();
     const service = new UserService();
 
     await expect(service.listManagedUsers(
       { query } as unknown as PoolClient,
-      { ...ownerContext, roleCode: 'ADMIN' },
+      tenantOwnerContext,
+    )).rejects.toMatchObject({ statusCode: 403 });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('deniega la administración a usuarios sin la identidad global', async () => {
+    const query = vi.fn();
+    const service = new UserService();
+
+    await expect(service.removeManagedUser(
+      { query } as unknown as PoolClient,
+      { ...tenantOwnerContext, roleCode: null },
+      'managed-user-id',
     )).rejects.toMatchObject({ statusCode: 403 });
     expect(query).not.toHaveBeenCalled();
   });

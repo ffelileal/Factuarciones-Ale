@@ -40,7 +40,7 @@ export class TenantContextRequiredError extends Error {
 export function hashSessionToken(rawToken) {
     return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
 }
-export async function withAuthenticatedTransaction(rawToken, requireActiveTenant, fn) {
+export async function withAuthenticatedTransaction(rawToken, requireActiveTenant, fn, options = {}) {
     if (!rawToken || rawToken.trim().length < 16) {
         throw new AuthenticationError('Token de sesión ausente o con formato inválido.');
     }
@@ -66,6 +66,13 @@ export async function withAuthenticatedTransaction(rawToken, requireActiveTenant
         };
         if (requireActiveTenant && !ctx.activeTenantId) {
             throw new TenantContextRequiredError();
+        }
+        const passwordState = await client.query('SELECT must_change_password FROM public.users WHERE id = $1', [ctx.userId]);
+        if (passwordState.rowCount !== 1) {
+            throw new AuthenticationError('No se pudo verificar el estado de la cuenta.');
+        }
+        if (passwordState.rows[0].must_change_password && !options.allowPasswordChange) {
+            throw new AuthenticationError('Debés cambiar tu contraseña temporal antes de continuar.', 403);
         }
         const result = await fn(client, ctx);
         await client.query('COMMIT');

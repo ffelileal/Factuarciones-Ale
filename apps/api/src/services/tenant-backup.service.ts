@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import ExcelJS from 'exceljs';
-import type { PoolClient, QueryResultRow } from 'pg';
+import type { PoolClient, QueryResult, QueryResultRow } from 'pg';
 
 const XLSX_MIME_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -51,6 +51,42 @@ const BACKUP_SHEETS: BackupSheetSpec[] = [
   { table: 'audit_logs', sheetName: 'Auditoria', scope: 'tenant' },
 ];
 
+type GlobalUserBackupScope =
+  | 'company_owner'
+  | 'company'
+  | 'company_or_uploader'
+  | 'uploaded_by_user'
+  | 'uploaded_batch'
+  | 'payslip_company'
+  | 'user_audit';
+
+const GLOBAL_USER_BACKUP_SCOPES: Record<string, GlobalUserBackupScope> = {
+  companies: 'company_owner',
+  company_versions: 'company',
+  company_branches: 'company',
+  company_agreements: 'company',
+  employees: 'company',
+  employee_versions: 'company',
+  employee_family_members: 'company',
+  employee_employment_history: 'company',
+  employee_leaves: 'company',
+  employee_custom_parameters: 'company',
+  documents: 'company_or_uploader',
+  import_staging_batches: 'uploaded_by_user',
+  import_staging_rows: 'uploaded_batch',
+  payroll_periods: 'company',
+  payroll_novelties: 'company',
+  payrolls: 'company',
+  payslips: 'company',
+  payslip_versions: 'company',
+  payroll_items: 'payslip_company',
+  payroll_deductions: 'payslip_company',
+  employer_contributions: 'payslip_company',
+  arca_concept_mappings: 'company',
+  arca_exports: 'company',
+  audit_logs: 'user_audit',
+};
+
 function redactSensitiveProperties(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(redactSensitiveProperties);
@@ -88,8 +124,178 @@ function toCellValue(value: unknown): ExcelJS.CellValue {
   return json;
 }
 
+function toTypedCellValue(
+  value: unknown,
+  dataTypeId: number,
+): ExcelJS.CellValue {
+  if (typeof value === 'string' && dataTypeId === 1082 && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Date(`${value}T00:00:00.000Z`);
+  }
+  if (
+    typeof value === 'string' &&
+    [21, 23, 700, 701, 1700].includes(dataTypeId)
+  ) {
+    const numericValue = Number(value);
+    if (Number.isFinite(numericValue)) return numericValue;
+  }
+  return toCellValue(value);
+}
+
 function safeHeaders(columns: string[]): string[] {
   return columns.filter((column) => !SECRET_KEY_PATTERN.test(column));
+}
+
+export async function buildGlobalUserBackupWorkbook(
+  client: PoolClient,
+  userId: string,
+  fullName: string,
+): Promise<Buffer> {
+  const generatedAt = new Date();
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'AR-PAYROLL';
+  workbook.created = generatedAt;
+  workbook.subject = 'Respaldo de informacion de una cuenta';
+
+  const userResult = await client.query(
+    `SELECT id, username, email, full_name, status, created_at, last_login_at
+       FROM public.users
+      WHERE id = $1`,
+    [userId],
+  );
+  const membershipsResult = await client.query(
+    `SELECT tm.id, tm.tenant_id, t.name AS tenant_name, t.slug AS tenant_slug,
+            r.code AS role_code, tm.status, tm.is_default, tm.created_at
+       FROM public.tenant_memberships tm
+       JOIN public.tenants t ON t.id = tm.tenant_id
+       JOIN public.roles r ON r.id = tm.role_id
+      WHERE tm.user_id = $1
+      ORDER BY tm.created_at, tm.id`,
+    [userId],
+  );
+  const ownedCompanies = await client.query<{ id: string; tenant_id: string }>(
+    `SELECT id, tenant_id
+       FROM public.companies
+      WHERE owner_user_id = $1`,
+    [userId],
+  );
+  const tenantIds = [...new Set([
+    ...membershipsResult.rows.map(
+      (membership: { tenant_id: string }) => membership.tenant_id,
+    ),
+    ...ownedCompanies.rows.map((company) => company.tenant_id),
+  ])];
+  const exclusiveTenants = tenantIds.length > 0
+    ? await client.query<{ tenant_id: string }>(
+        `SELECT tenant.id AS tenant_id
+           FROM public.tenants tenant
+          WHERE tenant.id = ANY($1::UUID[])
+            AND NOT EXISTS (
+              SELECT 1
+                FROM public.tenant_memberships other_membership
+               WHERE other_membership.tenant_id = tenant.id
+                 AND other_membership.user_id <> $2
+            )`,
+        [tenantIds, userId],
+      )
+    : { rows: [] as Array<{ tenant_id: string }> };
+  const exclusiveTenantIds = exclusiveTenants.rows.map((tenant) => tenant.tenant_id);
+  const companyIds = ownedCompanies.rows.map((company) => company.id);
+  const sheets: Array<{
+    sheetName: string;
+    result: QueryResult<QueryResultRow>;
+  }> = [
+    { sheetName: 'Usuario', result: userResult },
+    { sheetName: 'Membresias', result: membershipsResult },
+  ];
+
+  if (tenantIds.length > 0) {
+    for (const spec of BACKUP_SHEETS.filter((sheet) => sheet.scope === 'tenant')) {
+      const scope = GLOBAL_USER_BACKUP_SCOPES[spec.table];
+      if (!scope) throw new Error(`No se definió el alcance individual para ${spec.table}.`);
+      const whereClause = (() => {
+        switch (scope) {
+          case 'company_owner':
+            return 'owner_user_id = $3';
+          case 'company':
+            return 'company_id = ANY($3::UUID[])';
+          case 'company_or_uploader':
+            return '(company_id = ANY($3::UUID[]) OR uploaded_by = $4)';
+          case 'uploaded_by_user':
+            return 'uploaded_by = $3';
+          case 'uploaded_batch':
+            return `batch_id IN (
+                SELECT id FROM public.import_staging_batches
+                 WHERE tenant_id = ANY($1::UUID[]) AND uploaded_by = $3
+              )`;
+          case 'payslip_company':
+            return `payslip_version_id IN (
+                SELECT id FROM public.payslip_versions
+                 WHERE tenant_id = ANY($1::UUID[]) AND company_id = ANY($3::UUID[])
+              )`;
+          case 'user_audit':
+            return 'user_id = $3';
+        }
+      })();
+      const scopedValues = scope === 'company_owner' || scope === 'uploaded_by_user' ||
+        scope === 'uploaded_batch' || scope === 'user_audit'
+        ? [userId]
+        : scope === 'company_or_uploader'
+          ? [companyIds, userId]
+          : [companyIds];
+      const result = await client.query(
+        `SELECT * FROM public.${spec.table}
+          WHERE tenant_id = ANY($1::UUID[])
+            AND (tenant_id = ANY($2::UUID[]) OR (${whereClause}))
+          LIMIT ${MAX_EXCEL_ROWS + 1}`,
+        [tenantIds, exclusiveTenantIds, ...scopedValues],
+      );
+      if (result.rows.length > MAX_EXCEL_ROWS) {
+        throw new Error(`La hoja ${spec.sheetName} excede el máximo de filas permitido por Excel.`);
+      }
+      sheets.push({ sheetName: spec.sheetName, result });
+    }
+  }
+
+  const metadataSheet = workbook.addWorksheet('LEEME');
+  metadataSheet.addRows([
+    ['Dato', 'Valor'],
+    ['Usuario', fullName],
+    ['Generado (UTC)', generatedAt.toISOString()],
+    ['Tipo', 'Respaldo informativo Excel de las membresias y datos de la cuenta seleccionada.'],
+    ['Archivos', 'Se incluyen metadatos de documentos; los binarios originales no se almacenan en la base de datos.'],
+    ['Credenciales', 'Se excluyen contrasenas, tokens, secretos y credenciales.'],
+  ]);
+  metadataSheet.getRow(1).font = { bold: true };
+  metadataSheet.getColumn(1).width = 28;
+  metadataSheet.getColumn(2).width = 100;
+  metadataSheet.getColumn(2).alignment = { wrapText: true, vertical: 'top' };
+
+  const sheetCounts: Array<[string, number]> = [];
+  for (const spec of sheets) {
+    const columns = safeHeaders(spec.result.fields.map((field) => field.name));
+    const worksheet = workbook.addWorksheet(spec.sheetName);
+    worksheet.addRow(columns.map((column) => column.replace(/_/g, ' ')));
+    worksheet.getRow(1).font = { bold: true };
+    worksheet.views = [{ state: 'frozen', ySplit: 1 }];
+    worksheet.columns = columns.map((column) => ({
+      width: Math.min(Math.max(column.length + 2, 14), 36),
+    }));
+    for (const row of spec.result.rows) {
+      worksheet.addRow(
+        columns.map((column) => {
+          const field = spec.result.fields.find((item) => item.name === column);
+          return toTypedCellValue(row[column], field?.dataTypeID ?? 0);
+        }),
+      );
+    }
+    sheetCounts.push([spec.sheetName, spec.result.rows.length]);
+  }
+
+  metadataSheet.addRow([]);
+  metadataSheet.addRow(['Hoja', 'Registros']);
+  metadataSheet.getRow(metadataSheet.rowCount).font = { bold: true };
+  for (const count of sheetCounts) metadataSheet.addRow(count);
+  return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
 export async function buildTenantBackupWorkbook(
@@ -217,6 +423,15 @@ export function createBackupFilename(generatedAt: Date): string {
     .replace(/\.\d{3}Z$/, 'Z')
     .replace(/:/g, '-');
   return `AR_PAYROLL_RESPALDO_${timestamp}.xlsx`;
+}
+
+export function createGlobalUserBackupFilename(username: string, generatedAt: Date): string {
+  const safeUsername = username.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 40) || 'usuario';
+  const timestamp = generatedAt
+    .toISOString()
+    .replace(/\.\d{3}Z$/, 'Z')
+    .replace(/:/g, '-');
+  return `AR_PAYROLL_USUARIO_${safeUsername}_${timestamp}.xlsx`;
 }
 
 export function sha256(buffer: Buffer): string {

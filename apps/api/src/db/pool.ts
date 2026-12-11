@@ -66,6 +66,7 @@ export async function withAuthenticatedTransaction<T>(
   rawToken: string,
   requireActiveTenant: boolean,
   fn: (client: pg.PoolClient, ctx: ActivatedSessionContext) => Promise<T>,
+  options: { allowPasswordChange?: boolean } = {},
 ): Promise<T> {
   if (!rawToken || rawToken.trim().length < 16) {
     throw new AuthenticationError('Token de sesión ausente o con formato inválido.');
@@ -109,6 +110,17 @@ export async function withAuthenticatedTransaction<T>(
 
     if (requireActiveTenant && !ctx.activeTenantId) {
       throw new TenantContextRequiredError();
+    }
+
+    const passwordState = await client.query<{ must_change_password: boolean }>(
+      'SELECT must_change_password FROM public.users WHERE id = $1',
+      [ctx.userId],
+    );
+    if (passwordState.rowCount !== 1) {
+      throw new AuthenticationError('No se pudo verificar el estado de la cuenta.');
+    }
+    if (passwordState.rows[0].must_change_password && !options.allowPasswordChange) {
+      throw new AuthenticationError('Debés cambiar tu contraseña temporal antes de continuar.', 403);
     }
 
     const result = await fn(client, ctx);

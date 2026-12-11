@@ -622,6 +622,33 @@ input[type='checkbox'] { padding: 0; width: 15px; height: 15px; accent-color: va
 
 .btn-row { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 
+.managed-user-actions-heading { min-width: 270px; }
+
+.spreadsheet-table .managed-user-actions-cell {
+  min-width: 270px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.managed-user-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  min-width: 250px;
+}
+
+.managed-user-actions .btn {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.35rem 0.5rem;
+  line-height: 1.2;
+  white-space: normal;
+  text-align: center;
+}
+
+.managed-user-action-download { grid-column: 1 / -1; }
+
 .company-actions-heading,
 .company-actions-cell {
   min-width: 310px;

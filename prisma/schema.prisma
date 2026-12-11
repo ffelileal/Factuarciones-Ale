@@ -1,6 +1,5 @@
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 generator client {
@@ -20,7 +19,6 @@ model Tenant {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@unique([id], map: "tenants_pkey")
   @@map("tenants")
 }
 
@@ -29,6 +27,7 @@ model User {
   email               String    @unique @db.VarChar(255)
   fullName            String    @map("full_name") @db.VarChar(150)
   passwordHash        String    @map("password_hash")
+  mustChangePassword  Boolean   @default(false) @map("must_change_password")
   status              String    @default("ACTIVE") @db.VarChar(20)
   failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
   lockedUntil         DateTime? @map("locked_until") @db.Timestamptz(6)
@@ -970,4 +969,20 @@ model TenantBackupArtifact {
   @@unique([tenantId, id])
   @@index([tenantId, createdAt])
   @@map("tenant_backup_artifacts")
+}
+
+model GlobalAdminAuditLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorUserId String   @map("actor_user_id") @db.Uuid
+  targetUserId String? @map("target_user_id") @db.Uuid
+  action      String   @db.VarChar(80)
+  outcome     String   @db.VarChar(20)
+  metadata    Json     @default("{}")
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([targetUserId, createdAt(sort: Desc)])
+  @@map("global_admin_audit_logs")
 }

@@ -24,10 +24,10 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
   });
 
   // =========================================================================
-  // SUBFASE 2A: CONCILIACIÓN DEL MODELO (41 TABLAS), FK COMPUESTAS E INMUTABILIDAD
+  // SUBFASE 2A: CONCILIACIÓN DEL MODELO (INVENTARIO ACTUAL), FK COMPUESTAS E INMUTABILIDAD
   // =========================================================================
-  describe('Subfase 2A: Modelo de Datos (41 Tablas Físicas), FK Compuestas Intra-Tenant e Inmutabilidad', () => {
-    it('Verifica el conteo exacto de 41 tablas físicas (40 entidades + 1 tabla puente explícita role_permissions)', async () => {
+  describe('Subfase 2A: Modelo de Datos (Inventario Actual), FK Compuestas Intra-Tenant e Inmutabilidad', () => {
+    it('Verifica el inventario físico actual y las tablas privadas obligatorias', async () => {
       const res = await adminPool.query<{ table_name: string }>(`
         SELECT table_name
         FROM information_schema.tables
@@ -37,7 +37,7 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
         ORDER BY table_name ASC
       `);
 
-      expect(res.rowCount).toBe(41);
+      expect(res.rowCount).toBe(42);
       const tableNames = res.rows.map((r) => r.table_name);
       expect(tableNames).toContain('role_permissions');
       expect(tableNames).toContain('tenants');
@@ -59,6 +59,7 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
       expect(tableNames).toContain('documents');
       expect(tableNames).toContain('audit_logs');
       expect(tableNames).toContain('arca_exports');
+      expect(tableNames).toContain('tenant_backup_artifacts');
     });
 
     it('Rechaza mediante FK compuestas intra-tenant vincular un empleado de la Empresa A1 en una novedad de la Empresa A2 dentro del mismo tenant', async () => {
@@ -262,9 +263,9 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
              payment_frequency, arca_sequence_number, accrual_start_date, accrual_end_date,
              closing_date, legal_due_date, scheduled_payment_date, created_by
            ) VALUES (
-             $1, $2, $3, 2026, 10, '2026-10', 'SEGUNDA_QUINCENA',
-             'QUINCENAL', 2, '2026-10-16', '2026-10-31',
-             '2026-10-31', '2026-11-05', '2026-11-04', $4
+             $1, $2, $3, 2025, 9, '2025-09', 'MENSUAL',
+             'MENSUAL', 3, '2025-09-01', '2025-09-30',
+             '2025-09-30', '2025-10-05', '2025-10-04', $4
            )`,
           [periodId, SEED_IDS.TENANT_A, SEED_IDS.COMPANY_A_COMBINA, SEED_IDS.USER_A],
         );
@@ -371,84 +372,64 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
   // SUBFASE 2B: AISLAMIENTO MULTI-TENANT, FORCE RLS Y FIRMA HMAC TRANSACCIONAL
   // =========================================================================
   describe('Subfase 2B: Seguridad PostgreSQL FORCE RLS, Protección Anti-Spoofing HMAC y Aislamiento Usuario A vs. Usuario B', () => {
-    it('Crea una cuenta privada sin elegir espacio y no expone membresías', async () => {
+    it('Permite el autorregistro sin otorgar privilegios de administración de usuarios', async () => {
       const username = `private_${Date.now()}`;
-      try {
-        const registerRes = await app.inject({
-          method: 'POST',
-          url: '/api/v1/auth/register',
-          payload: {
-            firstName: 'Cuenta',
-            lastName: 'Privada',
-            username,
-            password: 'Private_Sueldos_2026!',
-            confirmPassword: 'Private_Sueldos_2026!',
-          },
-        });
+      const registerRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/register',
+        payload: {
+          firstName: 'Cuenta',
+          lastName: 'Privada',
+          username,
+          password: 'Private_Sueldos_2026!',
+          confirmPassword: 'Private_Sueldos_2026!',
+        },
+      });
 
-        expect(registerRes.statusCode).toBe(201);
-        expect(registerRes.json().status).toBe('ACTIVE');
+      expect(registerRes.statusCode).toBe(201);
 
-        const loginRes = await app.inject({
-          method: 'POST',
-          url: '/api/v1/auth/login',
-          payload: {
-            email: username,
-            password: 'Private_Sueldos_2026!',
-          },
-        });
-        expect(loginRes.statusCode).toBe(200);
-        expect(loginRes.json().hasActiveAccount).toBe(true);
-        expect(loginRes.json()).not.toHaveProperty('activeTenantId');
-        expect(loginRes.json()).not.toHaveProperty('memberships');
-      } finally {
-        const user = await adminPool.query<{ id: string }>(
-          'SELECT id FROM public.users WHERE username = $1',
-          [username],
-        );
-        if (user.rowCount) {
-          const newUserId = user.rows[0].id;
-          const cleanupClient = await adminPool.connect();
-          try {
-            await cleanupClient.query('BEGIN');
-            const membership = await cleanupClient.query<{ tenant_id: string }>(
-              'SELECT tenant_id FROM public.tenant_memberships WHERE user_id = $1',
-              [newUserId],
-            );
-            await cleanupClient.query(
-              'DELETE FROM public.audit_logs WHERE user_id = $1',
-              [newUserId],
-            );
-            await cleanupClient.query(
-              'DELETE FROM public.sessions WHERE user_id = $1',
-              [newUserId],
-            );
-            await cleanupClient.query(
-              'DELETE FROM public.tenant_memberships WHERE user_id = $1',
-              [newUserId],
-            );
-            if (membership.rowCount) {
-              await cleanupClient.query(
-                'DELETE FROM public.tenants WHERE id = $1',
-                [membership.rows[0].tenant_id],
-              );
-            }
-            await cleanupClient.query(
-              'DELETE FROM public.users WHERE id = $1',
-              [newUserId],
-            );
-            await cleanupClient.query('COMMIT');
-          } catch (error) {
-            await cleanupClient.query('ROLLBACK');
-            throw error;
-          } finally {
-            cleanupClient.release();
-          }
-        }
-      }
+      const loginRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        payload: {
+          email: username,
+          password: 'Private_Sueldos_2026!',
+          deviceName: 'Self registration test',
+        },
+      });
+      expect(loginRes.statusCode).toBe(200);
+      const token = loginRes.json().sessionToken;
+
+      const profile = await app.inject({
+        method: 'GET',
+        url: '/api/v1/auth/me',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(profile.statusCode).toBe(200);
+      expect(profile.json().roleCode).toBe('ADMIN');
+
+      const listUsers = await app.inject({
+        method: 'GET',
+        url: '/api/v1/users',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(listUsers.statusCode).toBe(403);
+
+      const createUser = await app.inject({
+        method: 'POST',
+        url: '/api/v1/users',
+        headers: { authorization: `Bearer ${token}` },
+        payload: {
+          firstName: 'No',
+          lastName: 'Autorizado',
+          username: `managed_${Date.now()}`,
+          password: 'ManagedUser2026!',
+        },
+      });
+      expect(createUser.statusCode).toBe(403);
     });
 
-    it('Verifica que app_tenant_user tiene rolbypassrls = false y las 41 tablas tienen FORCE ROW LEVEL SECURITY activo', async () => {
+    it('Verifica que app_tenant_user tiene rolbypassrls = false y las tablas privadas tienen FORCE ROW LEVEL SECURITY activo', async () => {
       const res = await tenantPool.query<{
         current_user: string;
         rolsuper: boolean;
@@ -465,7 +446,7 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
       expect(res.rows[0].current_user).toBe('app_tenant_user');
       expect(res.rows[0].rolsuper).toBe(false);
       expect(res.rows[0].rolbypassrls).toBe(false);
-      expect(Number(res.rows[0].forced_tables)).toBe(41);
+      expect(Number(res.rows[0].forced_tables)).toBe(42);
     });
 
     it('Impide la suplantación manual de variables de sesión (SET LOCAL app.ctx_tenant_id) sin firma HMAC válida', async () => {
@@ -661,36 +642,51 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
   // =========================================================================
   describe('Subfase 2D: Backups Completos Cifrados AES-256-GCM y Restauración Comprobada', () => {
     it('Genera un backup cifrado AES-256-GCM, detecta adulteración de 1 byte y restaura con paridad completa en ar_payroll_restore_test', async () => {
+      const adminDatabaseUrl = process.env.DATABASE_ADMIN_URL;
+      if (!adminDatabaseUrl) {
+        throw new Error('Prueba bloqueada: DATABASE_ADMIN_URL debe apuntar a la base local aislada.');
+      }
+      const adminDatabase = new URL(adminDatabaseUrl);
+      if (
+        adminDatabase.hostname !== '127.0.0.1'
+        || adminDatabase.pathname.slice(1) !== 'ar_payroll_security_audit_20261204'
+      ) {
+        throw new Error('Prueba bloqueada: solo se permite la base local aislada de auditoría.');
+      }
+
       const testBackupsDir = path.resolve(__dirname, '../../../../../backups/test-run');
       const manifest = createEncryptedFullBackup(testBackupsDir);
 
-      expect(fs.existsSync(manifest.encryptedFilePath)).toBe(true);
-      expect(manifest.algorithm).toBe('AES-256-GCM');
-      expect(manifest.plaintextBytes).toBeGreaterThan(1000);
-
-      // 1. Prueba de detección de adulteración (Tamper Test): alterar 1 byte del ciphertext
+      const manifestPath = manifest.encryptedFilePath.replace(/\.dump\.enc$/, '.manifest.json');
       const tamperedPath = `${manifest.encryptedFilePath}.tampered`;
-      const originalCiphertext = fs.readFileSync(manifest.encryptedFilePath);
-      const tamperedBuffer = Buffer.from(originalCiphertext);
-      tamperedBuffer[Math.floor(tamperedBuffer.length / 2)] ^= 0xff;
-      fs.writeFileSync(tamperedPath, tamperedBuffer);
+      try {
+        expect(fs.existsSync(manifest.encryptedFilePath)).toBe(true);
+        expect(manifest.algorithm).toBe('AES-256-GCM');
+        expect(manifest.plaintextBytes).toBeGreaterThan(1000);
 
-      await expect(
-        restoreAndVerifyBackup({
-          ...manifest,
-          encryptedFilePath: tamperedPath,
-        }),
-      ).rejects.toThrow(/Fallo de integridad criptográfica AES-256-GCM/);
+        const originalCiphertext = fs.readFileSync(manifest.encryptedFilePath);
+        const tamperedBuffer = Buffer.from(originalCiphertext);
+        tamperedBuffer[Math.floor(tamperedBuffer.length / 2)] ^= 0xff;
+        fs.writeFileSync(tamperedPath, tamperedBuffer);
 
-      fs.unlinkSync(tamperedPath);
+        await expect(
+          restoreAndVerifyBackup({
+            ...manifest,
+            encryptedFilePath: tamperedPath,
+          }),
+        ).rejects.toThrow(/Fallo de integridad criptográfica AES-256-GCM/);
 
-      // 2. Prueba de restauración real y verificación de paridad de las 41 tablas en ar_payroll_restore_test
-      const verification = await restoreAndVerifyBackup(manifest);
-      expect(verification.plaintextSha256Verified).toBe(true);
-      expect(verification.restoredPhysicalTables).toBe(41);
-      expect(verification.restoredTenantsCount).toBe(verification.sourceTenantsCount);
-      expect(verification.restoredUsersCount).toBe(verification.sourceUsersCount);
-      expect(verification.restoredCompaniesCount).toBe(verification.sourceCompaniesCount);
+        const verification = await restoreAndVerifyBackup(manifest);
+        expect(verification.plaintextSha256Verified).toBe(true);
+        expect(verification.restoredPhysicalTables).toBe(42);
+        expect(verification.restoredTenantsCount).toBe(verification.sourceTenantsCount);
+        expect(verification.restoredUsersCount).toBe(verification.sourceUsersCount);
+        expect(verification.restoredCompaniesCount).toBe(verification.sourceCompaniesCount);
+      } finally {
+        for (const artifact of [manifest.encryptedFilePath, manifestPath, tamperedPath]) {
+          if (fs.existsSync(artifact)) fs.unlinkSync(artifact);
+        }
+      }
     }, 30000);
   });
 });

@@ -1,0 +1,280 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /MediaBox [0 0 595 842] /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 3366 >>
+stream
+BT 0.08 0.16 0.30 rg /F2 18 Tf 40 800 Td (AR-PAYROLL - informe de limpieza remota) Tj ET
+BT 0 0 0 rg /F1 10 Tf 40 780 Td (Fecha: 2026-12-11 | Proyecto: AR_PAYROLL | Ref: ucbhuupmcbwmgghaqylo | us-east-2 | PostgreSQL 17.11) Tj ET
+BT 0.20 0.42 0.25 rg /F1 9 Tf 40 761 Td (Borrado permanente ejecutado en Supabase remoto. No se genero backup, segun autorizacion expresa.) Tj ET
+0.82 0.85 0.89 RG 0.5 w 40 748 m 555 748 l S
+BT 0.08 0.16 0.30 rg /F2 12 Tf 40 729 Td (Cuenta administradora preservada) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 711 Td (felileal.dev@gmail.com permanece ACTIVE en public.users; hash scrypt intacto; no se expuso ni cambio.   ) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 696 Td (auth.users contiene 0 filas: la autenticacion de AR-PAYROLL es propia, basada en public.users y sesiones PostgreSQL.) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 681 Td (La allowlist global sigue presente; comprobacion de lookup de login y de admin global en DB: correcta.) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 666 Td (Se conservaron el tenant predeterminado, su membresia OWNER y 4 sesiones activas para mantener el acceso.) Tj ET
+BT 0.08 0.16 0.30 rg /F2 12 Tf 40 642 Td (Datos eliminados) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 624 Td (10 usuarios secundarios, 4 tenants, 5 membresias, 87 sesiones y todos los registros operativos por tenant.) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 609 Td (34 audit_logs, 6 global_admin_audit_logs, 1 liquidacion, 1 recibo, 1 version inmutable y sus detalles.) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 594 Td (Empresas, empleados, recibos y dependencias relacionadas quedaron sin filas. Storage ya tenia 0 buckets y 0 objetos.) Tj ET
+BT 0.08 0.16 0.30 rg /F2 12 Tf 40 570 Td (Datos y estructura conservados) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 552 Td (44 tablas public siguen presentes; 19 filas de public._schema_migrations, 2 roles y 35 catalogos globales.) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 537 Td (Se conservaron auth_internal.global_admin_allowlist, instance_secrets, funciones, FKs, RLS y triggers.) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 522 Td (Se registro la operacion en la bitacora de migraciones Supabase como authorized_remote_data_cleanup_20261211.) Tj ET
+BT 0.08 0.16 0.30 rg /F2 12 Tf 40 498 Td (Verificaciones) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 480 Td (18/18 triggers activos; 107/107 FKs validadas; 54 politicas public sin cambios. Trigger append-only probado.) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 465 Td (Registro probado mediante auth_internal.request_user_registration dentro de subtransaccion con rollback; sin residuos.) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 450 Td (La comprobacion usa el lookup DB y la identidad global; no se ingreso una contrasena ni se hizo login HTTP real.) Tj ET
+BT 0.60 0.20 0.10 rg /F2 12 Tf 40 426 Td (Aviso de seguridad pendiente) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 408 Td (public._schema_migrations mantiene RLS desactivado \(43/44 tablas public tienen RLS\). No se cambio por estar) Tj ET
+BT 0 0 0 rg /F1 9 Tf 48 393 Td (fuera del alcance y requerir politicas adecuadas. Revisar esta tabla desde una migracion de seguridad separada.) Tj ET
+0.82 0.85 0.89 RG 0.5 w 40 376 m 555 376 l S
+BT 0 0 0 rg /F1 8 Tf 40 358 Td (Nota: un inicio de sesion posterior puede volver a insertar un nuevo evento en audit_logs, conforme al diseno append-only.) Tj ET
+BT 0 0 0 rg /F1 8 Tf 40 34 Td (Reporte generado desde conteos consultados directamente en Supabase; no contiene credenciales ni hashes.) Tj ET
+
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /MediaBox [0 0 595 842] /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 10133 >>
+stream
+BT 0.08 0.16 0.30 rg /F2 16 Tf 40 802 Td (Inventario de filas por tabla) Tj ET
+BT 0 0 0 rg /F1 9 Tf 40 784 Td (Conteo exacto antes y despues de la limpieza en las 44 tablas public.) Tj ET
+0.08 0.16 0.30 rg 40 757 515 17 re f
+BT 1 1 1 rg /F2 8 Tf 45 762 Td (Tabla) Tj ET
+BT 1 1 1 rg /F2 8 Tf 420 762 Td (Antes) Tj ET
+BT 1 1 1 rg /F2 8 Tf 480 762 Td (Despues) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 45 744 Td (public._schema_migrations) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 744 Td (19) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 744 Td (19) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 740 m 555 740 l S
+0.96 0.97 0.98 rg 40 728 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 731 Td (public.tenants) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 731 Td (5) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 731 Td (1) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 727 m 555 727 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 718 Td (public.users) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 718 Td (11) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 718 Td (1) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 714 m 555 714 l S
+0.96 0.97 0.98 rg 40 702 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 705 Td (public.roles) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 705 Td (2) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 705 Td (2) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 701 m 555 701 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 692 Td (public.permissions) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 692 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 692 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 688 m 555 688 l S
+0.96 0.97 0.98 rg 40 676 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 679 Td (public.role_permissions) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 679 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 679 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 675 m 555 675 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 666 Td (public.tenant_memberships) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 666 Td (6) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 666 Td (1) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 662 m 555 662 l S
+0.96 0.97 0.98 rg 40 650 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 653 Td (public.sessions) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 653 Td (91) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 653 Td (4) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 649 m 555 649 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 640 Td (public.collective_agreements) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 640 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 640 Td (1) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 636 m 555 636 l S
+0.96 0.97 0.98 rg 40 624 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 627 Td (public.agreement_branches) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 627 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 627 Td (1) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 623 m 555 623 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 614 Td (public.agreement_categories) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 614 Td (3) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 614 Td (3) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 610 m 555 610 l S
+0.96 0.97 0.98 rg 40 598 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 601 Td (public.salary_scales) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 601 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 601 Td (1) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 597 m 555 597 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 588 Td (public.salary_scale_items) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 588 Td (3) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 588 Td (3) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 584 m 555 584 l S
+0.96 0.97 0.98 rg 40 572 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 575 Td (public.payroll_concepts) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 575 Td (20) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 575 Td (20) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 571 m 555 571 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 562 Td (public.payroll_rules) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 562 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 562 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 558 m 555 558 l S
+0.96 0.97 0.98 rg 40 546 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 549 Td (public.system_parameters) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 549 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 549 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 545 m 555 545 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 536 Td (public.holiday_calendars) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 536 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 536 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 532 m 555 532 l S
+0.96 0.97 0.98 rg 40 520 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 523 Td (public.payroll_novelty_types) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 523 Td (6) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 523 Td (6) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 519 m 555 519 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 510 Td (public.companies) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 510 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 510 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 506 m 555 506 l S
+0.96 0.97 0.98 rg 40 494 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 497 Td (public.company_versions) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 497 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 497 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 493 m 555 493 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 484 Td (public.company_branches) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 484 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 484 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 480 m 555 480 l S
+0.96 0.97 0.98 rg 40 468 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 471 Td (public.company_agreements) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 471 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 471 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 467 m 555 467 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 458 Td (public.employees) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 458 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 458 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 454 m 555 454 l S
+0.96 0.97 0.98 rg 40 442 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 445 Td (public.employee_versions) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 445 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 445 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 441 m 555 441 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 432 Td (public.documents) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 432 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 432 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 428 m 555 428 l S
+0.96 0.97 0.98 rg 40 416 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 419 Td (public.employee_family_members) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 419 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 419 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 415 m 555 415 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 406 Td (public.employee_employment_history) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 406 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 406 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 402 m 555 402 l S
+0.96 0.97 0.98 rg 40 390 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 393 Td (public.employee_leaves) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 393 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 393 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 389 m 555 389 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 380 Td (public.import_staging_batches) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 380 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 380 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 376 m 555 376 l S
+0.96 0.97 0.98 rg 40 364 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 367 Td (public.import_staging_rows) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 367 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 367 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 363 m 555 363 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 354 Td (public.employee_custom_parameters) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 354 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 354 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 350 m 555 350 l S
+0.96 0.97 0.98 rg 40 338 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 341 Td (public.payroll_periods) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 341 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 341 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 337 m 555 337 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 328 Td (public.payroll_novelties) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 328 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 328 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 324 m 555 324 l S
+0.96 0.97 0.98 rg 40 312 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 315 Td (public.payrolls) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 315 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 315 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 311 m 555 311 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 302 Td (public.payslips) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 302 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 302 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 298 m 555 298 l S
+0.96 0.97 0.98 rg 40 286 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 289 Td (public.payslip_versions) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 289 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 289 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 285 m 555 285 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 276 Td (public.payroll_items) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 276 Td (1) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 276 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 272 m 555 272 l S
+0.96 0.97 0.98 rg 40 260 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 263 Td (public.payroll_deductions) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 263 Td (4) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 263 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 259 m 555 259 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 250 Td (public.employer_contributions) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 250 Td (4) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 250 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 246 m 555 246 l S
+0.96 0.97 0.98 rg 40 234 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 237 Td (public.arca_concept_mappings) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 237 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 237 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 233 m 555 233 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 224 Td (public.arca_exports) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 224 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 224 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 220 m 555 220 l S
+0.96 0.97 0.98 rg 40 208 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 211 Td (public.audit_logs) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 211 Td (34) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 211 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 207 m 555 207 l S
+BT 0 0 0 rg /F1 7.6 Tf 45 198 Td (public.tenant_backup_artifacts) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 198 Td (0) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 198 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 194 m 555 194 l S
+0.96 0.97 0.98 rg 40 182 515 13 re f
+BT 0 0 0 rg /F1 7.6 Tf 45 185 Td (public.global_admin_audit_logs) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 425 185 Td (6) Tj ET
+BT 0 0 0 rg /F1 7.6 Tf 490 185 Td (0) Tj ET
+0.90 0.91 0.93 RG 0.5 w 40 181 m 555 181 l S
+BT 0 0 0 rg /F1 8 Tf 40 145 Td (Se conservaron catalogos globales de referencia, roles y estructura; el detalle de excepciones figura en la pagina 1.) Tj ET
+BT 0 0 0 rg /F1 8 Tf 40 30 Td (AR-PAYROLL | limpieza remota Supabase | 2026-12-11) Tj ET
+
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000266 00000 n 
+0000000402 00000 n 
+0000003820 00000 n 
+0000003956 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+14142
+%%EOF

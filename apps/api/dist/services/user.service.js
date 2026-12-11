@@ -1,8 +1,9 @@
 import { AuthenticationError } from '../db/pool.js';
 import { hashPassword } from './password.js';
+import { assertGlobalAdmin } from './global-admin-identity.js';
 export class UserService {
     async createManagedUser(client, ctx, input) {
-        this.assertOwner(ctx);
+        assertGlobalAdmin(ctx);
         try {
             const result = await client.query(`SELECT * FROM auth_internal.create_managed_user(
            $1::VARCHAR, $2::VARCHAR, $3::VARCHAR, $4::TEXT
@@ -31,7 +32,7 @@ export class UserService {
         }
     }
     async listManagedUsers(client, ctx) {
-        this.assertOwner(ctx);
+        assertGlobalAdmin(ctx);
         const result = await client.query('SELECT * FROM auth_internal.list_managed_users()');
         return result.rows.map((row) => ({
             id: row.user_id,
@@ -43,7 +44,7 @@ export class UserService {
         }));
     }
     async approvePendingUser(client, ctx, userId) {
-        this.assertOwner(ctx);
+        assertGlobalAdmin(ctx);
         try {
             const result = await client.query('SELECT * FROM auth_internal.approve_pending_registration($1::UUID)', [userId]);
             const user = result.rows[0];
@@ -63,24 +64,16 @@ export class UserService {
         }
     }
     async removeManagedUser(client, ctx, userId) {
-        this.assertOwner(ctx);
+        assertGlobalAdmin(ctx);
         try {
             const result = await client.query('SELECT * FROM auth_internal.remove_managed_user($1)', [userId]);
             return result.rows[0];
         }
         catch (error) {
-            if (error instanceof Error && error.message.includes('CANNOT_REMOVE_SELF')) {
-                throw new AuthenticationError('No podés eliminar tu propia cuenta OWNER.', 400);
-            }
-            if (error instanceof Error && error.message.includes('CANNOT_REMOVE_OWNER')) {
-                throw new AuthenticationError('La cuenta OWNER no se puede eliminar.', 403);
+            if (error instanceof Error && error.message.includes('CANNOT_REMOVE_GLOBAL_ADMIN')) {
+                throw new AuthenticationError('No se puede desactivar la cuenta administradora global.', 403);
             }
             throw error;
-        }
-    }
-    assertOwner(ctx) {
-        if (ctx.roleCode !== 'OWNER') {
-            throw new AuthenticationError('Solo el usuario OWNER puede administrar usuarios.', 403);
         }
     }
 }

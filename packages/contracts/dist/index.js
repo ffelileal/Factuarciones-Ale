@@ -110,6 +110,14 @@ export const LoginResponseSchema = z.object({
     }),
     hasActiveAccount: z.boolean(),
 });
+export const ChangePasswordRequestSchema = z.object({
+    currentPassword: z.string().min(8, 'La contraseña actual es inválida'),
+    password: PasswordSchema,
+    confirmPassword: z.string(),
+}).refine((value) => value.password === value.confirmPassword, {
+    message: 'Las contraseñas no coinciden',
+    path: ['confirmPassword'],
+});
 export const CreateManagedUserRequestSchema = z.object({
     firstName: z.string().trim().min(1, 'El nombre es obligatorio').max(80),
     lastName: z.string().trim().min(1, 'El apellido es obligatorio').max(80),
@@ -120,6 +128,15 @@ export const CreateManagedUserRequestSchema = z.object({
         .max(30, 'El usuario no puede superar 30 caracteres')
         .regex(/^[a-zA-Z0-9._-]+$/, 'El usuario solo puede contener letras, números, punto, guion y guion bajo'),
     password: PasswordSchema,
+});
+export const UpdateManagedUserRequestSchema = z.object({
+    fullName: z.string().trim().min(1, 'El nombre es obligatorio').max(150),
+    username: z
+        .string()
+        .trim()
+        .min(3, 'El usuario debe tener al menos 3 caracteres')
+        .max(30, 'El usuario no puede superar 30 caracteres')
+        .regex(/^[a-zA-Z0-9._-]+$/, 'El usuario solo puede contener letras, números, punto, guion y guion bajo'),
 });
 export const RegisterUserRequestSchema = CreateManagedUserRequestSchema
     .extend({

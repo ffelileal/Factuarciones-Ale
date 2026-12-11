@@ -1,0 +1,99 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R /F2 8 0 R >> >> /Contents 4 0 R >>
+endobj
+4 0 obj
+<< /Length 2278 >>
+stream
+BT /F2 22 Tf 48 790 Td (AR-PAYROLL) Tj ET
+BT /F2 17 Tf 48 765 Td (Administracion global de usuarios) Tj ET
+BT /F1 11 Tf 48 740 Td (Informe tecnico de implementacion y despliegue) Tj ET
+BT /F1 10 Tf 48 724 Td (Fecha: 2026-12-11) Tj ET
+BT /F2 14 Tf 48 708 Td (Alcance y controles) Tj ET
+BT /F1 10 Tf 48 683 Td (La administracion global se limita a la identidad verificada que coincide con) Tj ET
+BT /F1 10 Tf 48 667 Td (MASTER_EMAIL.) Tj ET
+BT /F1 10 Tf 48 651 Td (El rol tenant OWNER, los parametros del navegador y localStorage no otorgan permisos) Tj ET
+BT /F1 10 Tf 48 635 Td (globales.) Tj ET
+BT /F1 10 Tf 48 619 Td (La API valida la identidad de la sesion autenticada en servidor antes de cada operacion) Tj ET
+BT /F1 10 Tf 48 603 Td (administrativa.) Tj ET
+BT /F1 10 Tf 48 587 Td (La interfaz oculta Usuarios a los demas perfiles y redirige estados manipulados a una) Tj ET
+BT /F1 10 Tf 48 571 Td (seccion permitida.) Tj ET
+BT /F1 10 Tf 48 555 Td (La base de datos implementa allowlist, funcion is_global_admin\(\), politicas RLS y) Tj ET
+BT /F1 10 Tf 48 539 Td (auditoria global.) Tj ET
+BT /F1 10 Tf 48 523 Td (Hay listado/busqueda global, alta, activacion/desactivacion, reseteo temporal y descarga) Tj ET
+BT /F1 10 Tf 48 507 Td (Excel individual.) Tj ET
+BT /F2 14 Tf 48 491 Td (Restablecimiento de acceso) Tj ET
+BT /F1 10 Tf 48 466 Td (Se genera una clave temporal aleatoria, se almacena solo su hash y se revocan las) Tj ET
+BT /F1 10 Tf 48 450 Td (sesiones anteriores.) Tj ET
+BT /F1 10 Tf 48 434 Td (El proximo acceso exige cambiarla; mientras tanto, la API solo permite consultar perfil,) Tj ET
+BT /F1 10 Tf 48 418 Td (cambiar clave o salir.) Tj ET
+BT /F1 10 Tf 48 402 Td (No se permite restablecer la clave de la cuenta administradora desde su propia sesion.) Tj ET
+BT /F2 14 Tf 48 386 Td (Exportacion Excel individual) Tj ET
+BT /F1 10 Tf 48 361 Td (Incluye perfil, membresias y datos de empresas propias en tenants con membresia activa.) Tj ET
+BT /F1 10 Tf 48 345 Td (Filtra los datos relacionados por empresa propia o actividad de la cuenta; no exporta el) Tj ET
+BT /F1 10 Tf 48 329 Td (tenant completo.) Tj ET
+BT /F1 10 Tf 48 313 Td (Excluye credenciales y secretos; de documentos solo exporta metadatos, no archivos) Tj ET
+BT /F1 10 Tf 48 297 Td (binarios.) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 7 0 R /F2 8 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 2030 >>
+stream
+BT /F2 17 Tf 48 790 Td (Archivos principales) Tj ET
+BT /F1 10 Tf 48 765 Td (Frontend: apps/desktop/src/App.tsx y apps/desktop/src/lib/apiClient.ts.) Tj ET
+BT /F1 10 Tf 48 749 Td (API: apps/api/src/server.ts, db/pool.ts, auth.service.ts y services/global-admin* /) Tj ET
+BT /F1 10 Tf 48 733 Td (tenant-backup.service.ts.) Tj ET
+BT /F1 10 Tf 48 717 Td (Datos: packages/contracts/src/index.ts, prisma/schema.prisma y migraciones 0018/0019.) Tj ET
+BT /F1 10 Tf 48 701 Td (Pruebas: autorizacion, identidad global, exportacion individual y seguridad adversarial.) Tj ET
+BT /F2 14 Tf 48 685 Td (Migraciones aplicadas) Tj ET
+BT /F1 10 Tf 48 660 Td (Se aplicaron correctamente 0015, 0016, 0018 y 0019; 0017 y las anteriores ya constaban) Tj ET
+BT /F1 10 Tf 48 644 Td (aplicadas.) Tj ET
+BT /F1 10 Tf 48 628 Td (La 0018 ajusta roles de cuentas privadas elegibles; la 0016 actualiza politicas RLS y) Tj ET
+BT /F1 10 Tf 48 612 Td (sesiones activas.) Tj ET
+BT /F1 10 Tf 48 596 Td (Verificacion remota: columna must_change_password, allowlist coincidente con) Tj ET
+BT /F1 10 Tf 48 580 Td (MASTER_EMAIL, cuenta activa,) Tj ET
+BT /F1 10 Tf 48 564 Td (funcion is_global_admin\(\) y tabla de auditoria presentes. La consulta con el rol de) Tj ET
+BT /F1 10 Tf 48 548 Td (aplicacion funciono.) Tj ET
+BT /F2 14 Tf 48 532 Td (Validacion ejecutada) Tj ET
+BT /F1 10 Tf 48 507 Td (TypeScript API y desktop: correctos. Prisma validate: esquema valido.) Tj ET
+BT /F1 10 Tf 48 491 Td (Pruebas unitarias/regresion aisladas: 9 archivos, 38 pruebas aprobadas.) Tj ET
+BT /F1 10 Tf 48 475 Td (git diff --check: sin errores de espacios en los archivos revisados.) Tj ET
+BT /F2 14 Tf 48 459 Td (Alcance de pruebas) Tj ET
+BT /F1 10 Tf 48 434 Td (No se ejecutaron pruebas adversariales autenticadas que creen o modifiquen usuarios) Tj ET
+BT /F1 10 Tf 48 418 Td (reales en la base remota.) Tj ET
+BT /F1 10 Tf 48 402 Td (La columna faltante ya esta disponible; la verificacion de lectura a traves del rol de) Tj ET
+BT /F1 10 Tf 48 386 Td (aplicacion fue exitosa.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+8 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000127 00000 n 
+0000000263 00000 n 
+0000002593 00000 n 
+0000002729 00000 n 
+0000004811 00000 n 
+0000004908 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+5010
+%%EOF

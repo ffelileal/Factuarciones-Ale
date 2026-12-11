@@ -2,7 +2,9 @@ import type {
   LoginRequestDto,
   LoginResponseDto,
   RegisterUserRequestDto,
+  ChangePasswordRequestDto,
   CreateManagedUserRequestDto,
+  UpdateManagedUserRequestDto,
   CompanyDto,
   CreateCompanyRequestDto,
   UpdateCompanyRequestDto,
@@ -395,12 +397,6 @@ export const desktopApiClient = {
   getHealth: () =>
     apiRequest<{
       status: string;
-      engine: string;
-      dbRole: string;
-      bypassRls: boolean;
-      physicalTables: number;
-      rlsForcedTables: number;
-      timestamp: string;
     }>('/api/v1/health'),
 
   login: (body: LoginRequestDto) =>
@@ -420,6 +416,8 @@ export const desktopApiClient = {
       user: { id: string; email: string; fullName: string };
       hasActiveAccount: boolean;
       roleCode: string | null;
+      isGlobalAdmin: boolean;
+      mustChangePassword: boolean;
       rlsContext: {
         current_db_user: string;
       };
@@ -431,7 +429,7 @@ export const desktopApiClient = {
       body: JSON.stringify({}),
     }),
 
-  listManagedUsers: () =>
+  listManagedUsers: (search = '') =>
     apiRequest<{
       users: Array<{
         id: string;
@@ -440,8 +438,9 @@ export const desktopApiClient = {
         email: string;
         status: string;
         created_at: string;
+        last_login_at: string | null;
       }>;
-    }>('/api/v1/users'),
+    }>(`/api/v1/users?search=${encodeURIComponent(search)}`),
 
   createManagedUser: (input: CreateManagedUserRequestDto) =>
     apiRequest<{
@@ -449,15 +448,27 @@ export const desktopApiClient = {
         id: string;
         username: string;
         full_name: string;
-        tenant_id: string;
+        email: string;
       };
     }>('/api/v1/users', {
       method: 'POST',
       body: JSON.stringify(input),
     }),
 
-  removeManagedUser: (userId: string) =>
-    apiRequest<{ user: { removed_user_id: string; user_status: string } }>(
+  updateManagedUser: (userId: string, input: UpdateManagedUserRequestDto) =>
+    apiRequest<{
+      user: { id: string; username: string; full_name: string; email: string };
+    }>(
+      `/api/v1/users/${userId}`,
+      { method: 'PUT', body: JSON.stringify(input) },
+    ),
+
+  deleteManagedUser: (userId: string) =>
+    apiRequest<{
+      deleted: true;
+      deletedTenantCount: number;
+      deletedRowCount: number;
+    }>(
       `/api/v1/users/${userId}`,
       { method: 'DELETE' },
     ),
@@ -468,6 +479,27 @@ export const desktopApiClient = {
     }>(`/api/v1/users/${userId}/approve`, {
       method: 'POST',
       body: JSON.stringify({}),
+    }),
+
+  setGlobalUserStatus: (userId: string, status: 'ACTIVE' | 'SUSPENDED') =>
+    apiRequest<{ user: { id: string; status: string } }>(
+      `/api/v1/users/${userId}/status`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+    ),
+
+  resetGlobalUserPassword: (userId: string) =>
+    apiRequest<{ temporaryPassword: string }>(
+      `/api/v1/users/${userId}/reset-password`,
+      { method: 'POST', body: JSON.stringify({}) },
+    ),
+
+  downloadGlobalUserBackup: (userId: string) =>
+    apiDownload(`/api/v1/users/${userId}/export.xlsx`),
+
+  changeOwnPassword: (input: ChangePasswordRequestDto) =>
+    apiRequest<{ changed: true }>('/api/v1/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(input),
     }),
 
   getDashboardSummary: () =>

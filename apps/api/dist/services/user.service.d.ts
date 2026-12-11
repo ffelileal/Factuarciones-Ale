@@ -24,6 +24,5 @@ export declare class UserService {
         removed_user_id: string;
         user_status: string;
     }>;
-    private assertOwner;
 }
 export declare const userService: UserService;

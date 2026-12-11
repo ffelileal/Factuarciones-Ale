@@ -514,9 +514,17 @@ describe('Rediseño Funcional y UX (Fases A a F) — Pruebas Integrales de Acept
     expect(crossAccess.json().employees).toHaveLength(0);
 
     // 6B. Rol VIEWER no puede crear empresas, editar empleados ni confirmar importaciones (403)
+    const viewerRole = await adminPool.query<{ id: string }>(
+      `SELECT id FROM roles WHERE code = 'VIEWER'`,
+    );
+    const ownerRole = await adminPool.query<{ id: string }>(
+      `SELECT id FROM roles WHERE code = 'OWNER'`,
+    );
+    expect(viewerRole.rowCount).toBe(1);
+    expect(ownerRole.rowCount).toBe(1);
     await adminPool.query(
       `UPDATE tenant_memberships SET role_id = $1 WHERE tenant_id = $2`,
-      [SEED_IDS.ROLE_VIEWER, TENANT_B_ID]
+      [viewerRole.rows[0].id, TENANT_B_ID]
     );
     try {
       const viewerCreateComp = await app.inject({
@@ -532,7 +540,7 @@ describe('Rediseño Funcional y UX (Fases A a F) — Pruebas Integrales de Acept
     } finally {
       await adminPool.query(
         `UPDATE tenant_memberships SET role_id = $1 WHERE tenant_id = $2`,
-        [SEED_IDS.ROLE_OWNER, TENANT_B_ID]
+        [ownerRole.rows[0].id, TENANT_B_ID]
       );
     }
   });

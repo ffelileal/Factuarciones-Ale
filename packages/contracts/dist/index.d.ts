@@ -26,26 +26,23 @@ export declare const SEED_IDS: {
  */
 export declare function isValidArgentineCuitOrCuil(raw: string): boolean;
 export declare function formatCuitOrCuil(raw: string): string;
-export declare const RoleCodeSchema: z.ZodEnum<["OWNER", "ADMIN", "LIQUIDATOR", "VIEWER"]>;
+export declare const RoleCodeSchema: z.ZodEnum<{
+    OWNER: "OWNER";
+    ADMIN: "ADMIN";
+    LIQUIDATOR: "LIQUIDATOR";
+    VIEWER: "VIEWER";
+}>;
 export type RoleCode = z.infer<typeof RoleCodeSchema>;
 export declare function getPasswordRequirements(password: string): {
     label: "Al menos 8 caracteres" | "Una letra mayúscula" | "Una letra minúscula" | "Al menos un número" | "Al menos un carácter especial";
     met: boolean;
 }[];
-export declare const PasswordSchema: z.ZodEffects<z.ZodString, string, string>;
+export declare const PasswordSchema: z.ZodString;
 export declare const LoginRequestSchema: z.ZodObject<{
-    email: z.ZodEffects<z.ZodString, string, string>;
+    email: z.ZodString;
     password: z.ZodString;
     deviceName: z.ZodOptional<z.ZodString>;
-}, "strip", z.ZodTypeAny, {
-    email: string;
-    password: string;
-    deviceName?: string | undefined;
-}, {
-    email: string;
-    password: string;
-    deviceName?: string | undefined;
-}>;
+}, z.core.$strip>;
 export type LoginRequestDto = z.infer<typeof LoginRequestSchema>;
 export declare const LoginResponseSchema: z.ZodObject<{
     sessionToken: z.ZodString;
@@ -54,85 +51,35 @@ export declare const LoginResponseSchema: z.ZodObject<{
         id: z.ZodString;
         email: z.ZodString;
         fullName: z.ZodString;
-    }, "strip", z.ZodTypeAny, {
-        email: string;
-        id: string;
-        fullName: string;
-    }, {
-        email: string;
-        id: string;
-        fullName: string;
-    }>;
+    }, z.core.$strip>;
     hasActiveAccount: z.ZodBoolean;
-}, "strip", z.ZodTypeAny, {
-    sessionToken: string;
-    expiresAt: string;
-    user: {
-        email: string;
-        id: string;
-        fullName: string;
-    };
-    hasActiveAccount: boolean;
-}, {
-    sessionToken: string;
-    expiresAt: string;
-    user: {
-        email: string;
-        id: string;
-        fullName: string;
-    };
-    hasActiveAccount: boolean;
-}>;
+}, z.core.$strip>;
 export type LoginResponseDto = z.infer<typeof LoginResponseSchema>;
+export declare const ChangePasswordRequestSchema: z.ZodObject<{
+    currentPassword: z.ZodString;
+    password: z.ZodString;
+    confirmPassword: z.ZodString;
+}, z.core.$strip>;
+export type ChangePasswordRequestDto = z.infer<typeof ChangePasswordRequestSchema>;
 export declare const CreateManagedUserRequestSchema: z.ZodObject<{
     firstName: z.ZodString;
     lastName: z.ZodString;
     username: z.ZodString;
-    password: z.ZodEffects<z.ZodString, string, string>;
-}, "strip", z.ZodTypeAny, {
-    password: string;
-    firstName: string;
-    lastName: string;
-    username: string;
-}, {
-    password: string;
-    firstName: string;
-    lastName: string;
-    username: string;
-}>;
+    password: z.ZodString;
+}, z.core.$strip>;
 export type CreateManagedUserRequestDto = z.infer<typeof CreateManagedUserRequestSchema>;
-export declare const RegisterUserRequestSchema: z.ZodEffects<z.ZodObject<{
+export declare const UpdateManagedUserRequestSchema: z.ZodObject<{
+    fullName: z.ZodString;
+    username: z.ZodString;
+}, z.core.$strip>;
+export type UpdateManagedUserRequestDto = z.infer<typeof UpdateManagedUserRequestSchema>;
+export declare const RegisterUserRequestSchema: z.ZodObject<{
     firstName: z.ZodString;
     lastName: z.ZodString;
     username: z.ZodString;
-    password: z.ZodEffects<z.ZodString, string, string>;
-} & {
+    password: z.ZodString;
     confirmPassword: z.ZodString;
-}, "strip", z.ZodTypeAny, {
-    password: string;
-    firstName: string;
-    lastName: string;
-    username: string;
-    confirmPassword: string;
-}, {
-    password: string;
-    firstName: string;
-    lastName: string;
-    username: string;
-    confirmPassword: string;
-}>, {
-    password: string;
-    firstName: string;
-    lastName: string;
-    username: string;
-    confirmPassword: string;
-}, {
-    password: string;
-    firstName: string;
-    lastName: string;
-    username: string;
-    confirmPassword: string;
-}>;
+}, z.core.$strip>;
 export type RegisterUserRequestDto = z.infer<typeof RegisterUserRequestSchema>;
 export declare const CompanySchema: z.ZodObject<{
     id: z.ZodString;
@@ -158,61 +105,16 @@ export declare const CompanySchema: z.ZodObject<{
     currentPeriodLabel: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     updatedAt: z.ZodOptional<z.ZodString>;
     isActive: z.ZodBoolean;
-}, "strip", z.ZodTypeAny, {
-    id: string;
-    tenantId: string;
-    cuit: string;
-    legalName: string;
-    tradeName: string | null;
-    primaryActivity: string | null;
-    arcaDomicilioExplotacion: string | null;
-    defaultCbaId: string | null;
-    isActive: boolean;
-    email?: string | null | undefined;
-    fiscalAddress?: string | null | undefined;
-    locality?: string | null | undefined;
-    province?: string | null | undefined;
-    postalCode?: string | null | undefined;
-    phone?: string | null | undefined;
-    vatCondition?: string | null | undefined;
-    artName?: string | null | undefined;
-    artAliquotPct?: number | undefined;
-    artFixedAmount?: number | undefined;
-    employeesCount?: number | undefined;
-    activeEmployeesCount?: number | undefined;
-    currentPeriodLabel?: string | null | undefined;
-    updatedAt?: string | undefined;
-}, {
-    id: string;
-    tenantId: string;
-    cuit: string;
-    legalName: string;
-    tradeName: string | null;
-    primaryActivity: string | null;
-    arcaDomicilioExplotacion: string | null;
-    defaultCbaId: string | null;
-    isActive: boolean;
-    email?: string | null | undefined;
-    fiscalAddress?: string | null | undefined;
-    locality?: string | null | undefined;
-    province?: string | null | undefined;
-    postalCode?: string | null | undefined;
-    phone?: string | null | undefined;
-    vatCondition?: string | null | undefined;
-    artName?: string | null | undefined;
-    artAliquotPct?: number | undefined;
-    artFixedAmount?: number | undefined;
-    employeesCount?: number | undefined;
-    activeEmployeesCount?: number | undefined;
-    currentPeriodLabel?: string | null | undefined;
-    updatedAt?: string | undefined;
-}>;
+}, z.core.$strip>;
 export type CompanyDto = z.infer<typeof CompanySchema>;
 export declare const CreateCompanyRequestSchema: z.ZodObject<{
-    cuit: z.ZodEffects<z.ZodEffects<z.ZodString, string, string>, string, string>;
+    cuit: z.ZodPipe<z.ZodString, z.ZodTransform<string, string>>;
     legalName: z.ZodString;
     tradeName: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-    personType: z.ZodDefault<z.ZodOptional<z.ZodEnum<["FISICA", "JURIDICA"]>>>;
+    personType: z.ZodDefault<z.ZodOptional<z.ZodEnum<{
+        FISICA: "FISICA";
+        JURIDICA: "JURIDICA";
+    }>>>;
     companyType: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     primaryActivity: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     arcaActivityCode: z.ZodDefault<z.ZodOptional<z.ZodString>>;
@@ -228,53 +130,16 @@ export declare const CreateCompanyRequestSchema: z.ZodObject<{
     artFixedAmount: z.ZodDefault<z.ZodOptional<z.ZodNumber>>;
     arcaDomicilioExplotacion: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     defaultCbaId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-}, "strip", z.ZodTypeAny, {
-    email: string;
-    cuit: string;
-    legalName: string;
-    fiscalAddress: string;
-    locality: string;
-    province: string;
-    postalCode: string;
-    vatCondition: string;
-    artName: string;
-    artAliquotPct: number;
-    artFixedAmount: number;
-    personType: "FISICA" | "JURIDICA";
-    companyType: string;
-    arcaActivityCode: string;
-    tradeName?: string | null | undefined;
-    primaryActivity?: string | null | undefined;
-    arcaDomicilioExplotacion?: string | null | undefined;
-    phone?: string | null | undefined;
-    defaultCbaId?: string | null | undefined;
-}, {
-    cuit: string;
-    legalName: string;
-    email?: string | undefined;
-    tradeName?: string | null | undefined;
-    primaryActivity?: string | null | undefined;
-    arcaDomicilioExplotacion?: string | null | undefined;
-    fiscalAddress?: string | undefined;
-    locality?: string | undefined;
-    province?: string | undefined;
-    postalCode?: string | undefined;
-    phone?: string | null | undefined;
-    vatCondition?: string | undefined;
-    artName?: string | undefined;
-    artAliquotPct?: number | undefined;
-    artFixedAmount?: number | undefined;
-    defaultCbaId?: string | null | undefined;
-    personType?: "FISICA" | "JURIDICA" | undefined;
-    companyType?: string | undefined;
-    arcaActivityCode?: string | undefined;
-}>;
+}, z.core.$strip>;
 export type CreateCompanyRequestDto = z.input<typeof CreateCompanyRequestSchema>;
 export declare const UpdateCompanyRequestSchema: z.ZodObject<{
-    cuit: z.ZodOptional<z.ZodEffects<z.ZodEffects<z.ZodString, string, string>, string, string>>;
+    cuit: z.ZodOptional<z.ZodPipe<z.ZodString, z.ZodTransform<string, string>>>;
     legalName: z.ZodOptional<z.ZodString>;
     tradeName: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
-    personType: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodEnum<["FISICA", "JURIDICA"]>>>>;
+    personType: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodEnum<{
+        FISICA: "FISICA";
+        JURIDICA: "JURIDICA";
+    }>>>>;
     companyType: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     primaryActivity: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     arcaActivityCode: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
@@ -290,53 +155,15 @@ export declare const UpdateCompanyRequestSchema: z.ZodObject<{
     artFixedAmount: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodNumber>>>;
     arcaDomicilioExplotacion: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     defaultCbaId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
-} & {
     isActive: z.ZodOptional<z.ZodBoolean>;
-}, "strip", z.ZodTypeAny, {
-    email?: string | undefined;
-    cuit?: string | undefined;
-    legalName?: string | undefined;
-    tradeName?: string | null | undefined;
-    primaryActivity?: string | null | undefined;
-    arcaDomicilioExplotacion?: string | null | undefined;
-    fiscalAddress?: string | undefined;
-    locality?: string | undefined;
-    province?: string | undefined;
-    postalCode?: string | undefined;
-    phone?: string | null | undefined;
-    vatCondition?: string | undefined;
-    artName?: string | undefined;
-    artAliquotPct?: number | undefined;
-    artFixedAmount?: number | undefined;
-    defaultCbaId?: string | null | undefined;
-    isActive?: boolean | undefined;
-    personType?: "FISICA" | "JURIDICA" | undefined;
-    companyType?: string | undefined;
-    arcaActivityCode?: string | undefined;
-}, {
-    email?: string | undefined;
-    cuit?: string | undefined;
-    legalName?: string | undefined;
-    tradeName?: string | null | undefined;
-    primaryActivity?: string | null | undefined;
-    arcaDomicilioExplotacion?: string | null | undefined;
-    fiscalAddress?: string | undefined;
-    locality?: string | undefined;
-    province?: string | undefined;
-    postalCode?: string | undefined;
-    phone?: string | null | undefined;
-    vatCondition?: string | undefined;
-    artName?: string | undefined;
-    artAliquotPct?: number | undefined;
-    artFixedAmount?: number | undefined;
-    defaultCbaId?: string | null | undefined;
-    isActive?: boolean | undefined;
-    personType?: "FISICA" | "JURIDICA" | undefined;
-    companyType?: string | undefined;
-    arcaActivityCode?: string | undefined;
-}>;
+}, z.core.$strip>;
 export type UpdateCompanyRequestDto = z.input<typeof UpdateCompanyRequestSchema>;
-export declare const EmploymentStatusSchema: z.ZodEnum<["ACTIVE", "ON_LEAVE", "SUSPENDED", "TERMINATED"]>;
+export declare const EmploymentStatusSchema: z.ZodEnum<{
+    ACTIVE: "ACTIVE";
+    ON_LEAVE: "ON_LEAVE";
+    SUSPENDED: "SUSPENDED";
+    TERMINATED: "TERMINATED";
+}>;
 export type EmploymentStatus = z.infer<typeof EmploymentStatusSchema>;
 export declare const EmployeeGridRowSchema: z.ZodObject<{
     id: z.ZodString;
@@ -361,86 +188,44 @@ export declare const EmployeeGridRowSchema: z.ZodObject<{
     branchId: z.ZodString;
     branchName: z.ZodString;
     contractType: z.ZodString;
-    remunerationModality: z.ZodEnum<["JORNALIZADO", "MENSUALIZADO"]>;
-    remunerationUnit: z.ZodEnum<["HORA", "DIA", "MES"]>;
-    paymentFrequency: z.ZodEnum<["SEMANAL", "QUINCENAL", "MENSUAL"]>;
-    employmentStatus: z.ZodEnum<["ACTIVE", "ON_LEAVE", "SUSPENDED", "TERMINATED"]>;
+    remunerationModality: z.ZodEnum<{
+        JORNALIZADO: "JORNALIZADO";
+        MENSUALIZADO: "MENSUALIZADO";
+    }>;
+    remunerationUnit: z.ZodEnum<{
+        HORA: "HORA";
+        DIA: "DIA";
+        MES: "MES";
+    }>;
+    paymentFrequency: z.ZodEnum<{
+        SEMANAL: "SEMANAL";
+        QUINCENAL: "QUINCENAL";
+        MENSUAL: "MENSUAL";
+    }>;
+    employmentStatus: z.ZodEnum<{
+        ACTIVE: "ACTIVE";
+        ON_LEAVE: "ON_LEAVE";
+        SUSPENDED: "SUSPENDED";
+        TERMINATED: "TERMINATED";
+    }>;
     obraSocialCode: z.ZodString;
     obraSocialName: z.ZodString;
     isUnionMember: z.ZodBoolean;
     updatedAt: z.ZodString;
-}, "strip", z.ZodTypeAny, {
-    id: string;
-    firstName: string;
-    lastName: string;
-    updatedAt: string;
-    companyId: string;
-    legajo: string;
-    cuil: string;
-    dni: string;
-    hireDate: string;
-    terminationDate: string | null;
-    recognizedPriorYears: number;
-    jobPosition: string;
-    categoryId: string;
-    categoryCode: string;
-    categoryName: string;
-    agreementId: string;
-    agreementCode: string;
-    agreementName: string;
-    agreementBranchId: string;
-    agreementBranchName: string;
-    branchId: string;
-    branchName: string;
-    contractType: string;
-    remunerationModality: "JORNALIZADO" | "MENSUALIZADO";
-    remunerationUnit: "HORA" | "DIA" | "MES";
-    paymentFrequency: "SEMANAL" | "QUINCENAL" | "MENSUAL";
-    employmentStatus: "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
-    obraSocialCode: string;
-    obraSocialName: string;
-    isUnionMember: boolean;
-}, {
-    id: string;
-    firstName: string;
-    lastName: string;
-    updatedAt: string;
-    companyId: string;
-    legajo: string;
-    cuil: string;
-    dni: string;
-    hireDate: string;
-    terminationDate: string | null;
-    recognizedPriorYears: number;
-    jobPosition: string;
-    categoryId: string;
-    categoryCode: string;
-    categoryName: string;
-    agreementId: string;
-    agreementCode: string;
-    agreementName: string;
-    agreementBranchId: string;
-    agreementBranchName: string;
-    branchId: string;
-    branchName: string;
-    contractType: string;
-    remunerationModality: "JORNALIZADO" | "MENSUALIZADO";
-    remunerationUnit: "HORA" | "DIA" | "MES";
-    paymentFrequency: "SEMANAL" | "QUINCENAL" | "MENSUAL";
-    employmentStatus: "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
-    obraSocialCode: string;
-    obraSocialName: string;
-    isUnionMember: boolean;
-}>;
+}, z.core.$strip>;
 export type EmployeeGridRowDto = z.infer<typeof EmployeeGridRowSchema>;
 export declare const CreateEmployeeRequestSchema: z.ZodObject<{
     legajo: z.ZodString;
     lastName: z.ZodString;
     firstName: z.ZodString;
-    cuil: z.ZodEffects<z.ZodEffects<z.ZodString, string, string>, string, string>;
+    cuil: z.ZodPipe<z.ZodString, z.ZodTransform<string, string>>;
     dni: z.ZodString;
     birthDate: z.ZodDefault<z.ZodOptional<z.ZodString>>;
-    registeredSex: z.ZodDefault<z.ZodOptional<z.ZodEnum<["M", "F", "X"]>>>;
+    registeredSex: z.ZodDefault<z.ZodOptional<z.ZodEnum<{
+        M: "M";
+        F: "F";
+        X: "X";
+    }>>>;
     maritalStatus: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     address: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     locality: z.ZodDefault<z.ZodOptional<z.ZodString>>;
@@ -453,71 +238,26 @@ export declare const CreateEmployeeRequestSchema: z.ZodObject<{
     jobPosition: z.ZodString;
     categoryId: z.ZodString;
     contractType: z.ZodDefault<z.ZodOptional<z.ZodString>>;
-    remunerationModality: z.ZodOptional<z.ZodEnum<["JORNALIZADO", "MENSUALIZADO"]>>;
-    remunerationUnit: z.ZodOptional<z.ZodEnum<["HORA", "DIA", "MES"]>>;
-    paymentFrequency: z.ZodOptional<z.ZodEnum<["SEMANAL", "QUINCENAL", "MENSUAL"]>>;
+    remunerationModality: z.ZodOptional<z.ZodEnum<{
+        JORNALIZADO: "JORNALIZADO";
+        MENSUALIZADO: "MENSUALIZADO";
+    }>>;
+    remunerationUnit: z.ZodOptional<z.ZodEnum<{
+        HORA: "HORA";
+        DIA: "DIA";
+        MES: "MES";
+    }>>;
+    paymentFrequency: z.ZodOptional<z.ZodEnum<{
+        SEMANAL: "SEMANAL";
+        QUINCENAL: "QUINCENAL";
+        MENSUAL: "MENSUAL";
+    }>>;
     obraSocialCode: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     obraSocialName: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     isUnionMember: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
     cbu: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     bankName: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-}, "strip", z.ZodTypeAny, {
-    firstName: string;
-    lastName: string;
-    locality: string;
-    province: string;
-    postalCode: string;
-    legajo: string;
-    cuil: string;
-    dni: string;
-    hireDate: string;
-    recognizedPriorYears: number;
-    jobPosition: string;
-    categoryId: string;
-    contractType: string;
-    obraSocialCode: string;
-    obraSocialName: string;
-    isUnionMember: boolean;
-    birthDate: string;
-    registeredSex: "M" | "F" | "X";
-    maritalStatus: string;
-    address: string;
-    email?: string | null | undefined;
-    phone?: string | null | undefined;
-    remunerationModality?: "JORNALIZADO" | "MENSUALIZADO" | undefined;
-    remunerationUnit?: "HORA" | "DIA" | "MES" | undefined;
-    paymentFrequency?: "SEMANAL" | "QUINCENAL" | "MENSUAL" | undefined;
-    cbu?: string | null | undefined;
-    bankName?: string | null | undefined;
-}, {
-    firstName: string;
-    lastName: string;
-    legajo: string;
-    cuil: string;
-    dni: string;
-    hireDate: string;
-    jobPosition: string;
-    categoryId: string;
-    email?: string | null | undefined;
-    locality?: string | undefined;
-    province?: string | undefined;
-    postalCode?: string | undefined;
-    phone?: string | null | undefined;
-    recognizedPriorYears?: number | undefined;
-    contractType?: string | undefined;
-    remunerationModality?: "JORNALIZADO" | "MENSUALIZADO" | undefined;
-    remunerationUnit?: "HORA" | "DIA" | "MES" | undefined;
-    paymentFrequency?: "SEMANAL" | "QUINCENAL" | "MENSUAL" | undefined;
-    obraSocialCode?: string | undefined;
-    obraSocialName?: string | undefined;
-    isUnionMember?: boolean | undefined;
-    birthDate?: string | undefined;
-    registeredSex?: "M" | "F" | "X" | undefined;
-    maritalStatus?: string | undefined;
-    address?: string | undefined;
-    cbu?: string | null | undefined;
-    bankName?: string | null | undefined;
-}>;
+}, z.core.$strip>;
 export type CreateEmployeeRequestDto = z.input<typeof CreateEmployeeRequestSchema>;
 /**
  * Campos permitidos para edición rápida en línea (tipo Excel) y actualización de ficha
@@ -532,12 +272,32 @@ export declare const InlineUpdateEmployeeRequestSchema: z.ZodObject<{
     jobPosition: z.ZodOptional<z.ZodString>;
     categoryId: z.ZodOptional<z.ZodString>;
     contractType: z.ZodOptional<z.ZodString>;
-    remunerationModality: z.ZodOptional<z.ZodEnum<["JORNALIZADO", "MENSUALIZADO"]>>;
-    remunerationUnit: z.ZodOptional<z.ZodEnum<["HORA", "DIA", "MES"]>>;
-    paymentFrequency: z.ZodOptional<z.ZodEnum<["SEMANAL", "QUINCENAL", "MENSUAL"]>>;
-    employmentStatus: z.ZodOptional<z.ZodEnum<["ACTIVE", "ON_LEAVE", "SUSPENDED", "TERMINATED"]>>;
+    remunerationModality: z.ZodOptional<z.ZodEnum<{
+        JORNALIZADO: "JORNALIZADO";
+        MENSUALIZADO: "MENSUALIZADO";
+    }>>;
+    remunerationUnit: z.ZodOptional<z.ZodEnum<{
+        HORA: "HORA";
+        DIA: "DIA";
+        MES: "MES";
+    }>>;
+    paymentFrequency: z.ZodOptional<z.ZodEnum<{
+        SEMANAL: "SEMANAL";
+        QUINCENAL: "QUINCENAL";
+        MENSUAL: "MENSUAL";
+    }>>;
+    employmentStatus: z.ZodOptional<z.ZodEnum<{
+        ACTIVE: "ACTIVE";
+        ON_LEAVE: "ON_LEAVE";
+        SUSPENDED: "SUSPENDED";
+        TERMINATED: "TERMINATED";
+    }>>;
     birthDate: z.ZodOptional<z.ZodString>;
-    registeredSex: z.ZodOptional<z.ZodEnum<["M", "F", "X"]>>;
+    registeredSex: z.ZodOptional<z.ZodEnum<{
+        M: "M";
+        F: "F";
+        X: "X";
+    }>>;
     maritalStatus: z.ZodOptional<z.ZodString>;
     address: z.ZodOptional<z.ZodString>;
     locality: z.ZodOptional<z.ZodString>;
@@ -551,91 +311,33 @@ export declare const InlineUpdateEmployeeRequestSchema: z.ZodObject<{
     bankName: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     cbu: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     changeReason: z.ZodDefault<z.ZodOptional<z.ZodString>>;
-}, "strip", z.ZodTypeAny, {
-    changeReason: string;
-    email?: string | null | undefined;
-    firstName?: string | undefined;
-    lastName?: string | undefined;
-    locality?: string | undefined;
-    province?: string | undefined;
-    postalCode?: string | undefined;
-    phone?: string | null | undefined;
-    legajo?: string | undefined;
-    dni?: string | undefined;
-    hireDate?: string | undefined;
-    recognizedPriorYears?: number | undefined;
-    jobPosition?: string | undefined;
-    categoryId?: string | undefined;
-    contractType?: string | undefined;
-    remunerationModality?: "JORNALIZADO" | "MENSUALIZADO" | undefined;
-    remunerationUnit?: "HORA" | "DIA" | "MES" | undefined;
-    paymentFrequency?: "SEMANAL" | "QUINCENAL" | "MENSUAL" | undefined;
-    employmentStatus?: "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED" | undefined;
-    obraSocialCode?: string | undefined;
-    obraSocialName?: string | undefined;
-    isUnionMember?: boolean | undefined;
-    birthDate?: string | undefined;
-    registeredSex?: "M" | "F" | "X" | undefined;
-    maritalStatus?: string | undefined;
-    address?: string | undefined;
-    cbu?: string | null | undefined;
-    bankName?: string | null | undefined;
-}, {
-    email?: string | null | undefined;
-    firstName?: string | undefined;
-    lastName?: string | undefined;
-    locality?: string | undefined;
-    province?: string | undefined;
-    postalCode?: string | undefined;
-    phone?: string | null | undefined;
-    legajo?: string | undefined;
-    dni?: string | undefined;
-    hireDate?: string | undefined;
-    recognizedPriorYears?: number | undefined;
-    jobPosition?: string | undefined;
-    categoryId?: string | undefined;
-    contractType?: string | undefined;
-    remunerationModality?: "JORNALIZADO" | "MENSUALIZADO" | undefined;
-    remunerationUnit?: "HORA" | "DIA" | "MES" | undefined;
-    paymentFrequency?: "SEMANAL" | "QUINCENAL" | "MENSUAL" | undefined;
-    employmentStatus?: "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED" | undefined;
-    obraSocialCode?: string | undefined;
-    obraSocialName?: string | undefined;
-    isUnionMember?: boolean | undefined;
-    birthDate?: string | undefined;
-    registeredSex?: "M" | "F" | "X" | undefined;
-    maritalStatus?: string | undefined;
-    address?: string | undefined;
-    cbu?: string | null | undefined;
-    bankName?: string | null | undefined;
-    changeReason?: string | undefined;
-}>;
+}, z.core.$strip>;
 export type InlineUpdateEmployeeRequestDto = z.input<typeof InlineUpdateEmployeeRequestSchema>;
 export declare const BulkEmployeeActionRequestSchema: z.ZodObject<{
-    employeeIds: z.ZodArray<z.ZodString, "many">;
-    action: z.ZodEnum<["SET_STATUS", "SET_CATEGORY", "SET_CONTRACT_TYPE"]>;
-    employmentStatus: z.ZodOptional<z.ZodEnum<["ACTIVE", "ON_LEAVE", "SUSPENDED", "TERMINATED"]>>;
+    employeeIds: z.ZodArray<z.ZodString>;
+    action: z.ZodEnum<{
+        SET_STATUS: "SET_STATUS";
+        SET_CATEGORY: "SET_CATEGORY";
+        SET_CONTRACT_TYPE: "SET_CONTRACT_TYPE";
+    }>;
+    employmentStatus: z.ZodOptional<z.ZodEnum<{
+        ACTIVE: "ACTIVE";
+        ON_LEAVE: "ON_LEAVE";
+        SUSPENDED: "SUSPENDED";
+        TERMINATED: "TERMINATED";
+    }>>;
     categoryId: z.ZodOptional<z.ZodString>;
     contractType: z.ZodOptional<z.ZodString>;
     reason: z.ZodDefault<z.ZodOptional<z.ZodString>>;
-}, "strip", z.ZodTypeAny, {
-    employeeIds: string[];
-    action: "SET_STATUS" | "SET_CATEGORY" | "SET_CONTRACT_TYPE";
-    reason: string;
-    categoryId?: string | undefined;
-    contractType?: string | undefined;
-    employmentStatus?: "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED" | undefined;
-}, {
-    employeeIds: string[];
-    action: "SET_STATUS" | "SET_CATEGORY" | "SET_CONTRACT_TYPE";
-    categoryId?: string | undefined;
-    contractType?: string | undefined;
-    employmentStatus?: "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED" | undefined;
-    reason?: string | undefined;
-}>;
+}, z.core.$strip>;
 export type BulkEmployeeActionRequestDto = z.input<typeof BulkEmployeeActionRequestSchema>;
 export declare const CreateFamilyMemberRequestSchema: z.ZodObject<{
-    relationship: z.ZodEnum<["CONYUGE", "CONVIVIENTE", "HIJO", "OTRO"]>;
+    relationship: z.ZodEnum<{
+        CONYUGE: "CONYUGE";
+        CONVIVIENTE: "CONVIVIENTE";
+        HIJO: "HIJO";
+        OTRO: "OTRO";
+    }>;
     lastName: z.ZodString;
     firstName: z.ZodString;
     dni: z.ZodString;
@@ -643,25 +345,7 @@ export declare const CreateFamilyMemberRequestSchema: z.ZodObject<{
     birthDate: z.ZodString;
     isDependentCharge: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
     appliesObraSocialAdherent: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
-}, "strip", z.ZodTypeAny, {
-    firstName: string;
-    lastName: string;
-    dni: string;
-    birthDate: string;
-    relationship: "CONYUGE" | "CONVIVIENTE" | "HIJO" | "OTRO";
-    isDependentCharge: boolean;
-    appliesObraSocialAdherent: boolean;
-    cuil?: string | null | undefined;
-}, {
-    firstName: string;
-    lastName: string;
-    dni: string;
-    birthDate: string;
-    relationship: "CONYUGE" | "CONVIVIENTE" | "HIJO" | "OTRO";
-    cuil?: string | null | undefined;
-    isDependentCharge?: boolean | undefined;
-    appliesObraSocialAdherent?: boolean | undefined;
-}>;
+}, z.core.$strip>;
 export declare const CreateEmployeeLeaveRequestSchema: z.ZodObject<{
     situationType: z.ZodString;
     startDate: z.ZodString;
@@ -669,84 +353,56 @@ export declare const CreateEmployeeLeaveRequestSchema: z.ZodObject<{
     daysCount: z.ZodNumber;
     isPaid: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
     observations: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-}, "strip", z.ZodTypeAny, {
-    situationType: string;
-    startDate: string;
-    endDate: string;
-    daysCount: number;
-    isPaid: boolean;
-    observations?: string | null | undefined;
-}, {
-    situationType: string;
-    startDate: string;
-    endDate: string;
-    daysCount: number;
-    isPaid?: boolean | undefined;
-    observations?: string | null | undefined;
-}>;
+}, z.core.$strip>;
 export declare const CreateVacationRequestSchema: z.ZodObject<{
     startDate: z.ZodString;
     endDate: z.ZodString;
     observations: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-}, "strip", z.ZodTypeAny, {
-    startDate: string;
-    endDate: string;
-    observations?: string | null | undefined;
-}, {
-    startDate: string;
-    endDate: string;
-    observations?: string | null | undefined;
-}>;
+}, z.core.$strip>;
 export type CreateVacationRequestDto = z.infer<typeof CreateVacationRequestSchema>;
-export declare const ImportKindSchema: z.ZodEnum<["COMPANIES", "EMPLOYEES", "PDF_EMPLOYEES", "PDF_COMPANIES"]>;
+export declare const ImportKindSchema: z.ZodEnum<{
+    COMPANIES: "COMPANIES";
+    EMPLOYEES: "EMPLOYEES";
+    PDF_EMPLOYEES: "PDF_EMPLOYEES";
+    PDF_COMPANIES: "PDF_COMPANIES";
+}>;
 export type ImportKind = z.infer<typeof ImportKindSchema>;
-export declare const DuplicateResolutionPolicySchema: z.ZodEnum<["SKIP", "UPDATE", "MANUAL_REVIEW"]>;
+export declare const DuplicateResolutionPolicySchema: z.ZodEnum<{
+    SKIP: "SKIP";
+    UPDATE: "UPDATE";
+    MANUAL_REVIEW: "MANUAL_REVIEW";
+}>;
 export type DuplicateResolutionPolicy = z.infer<typeof DuplicateResolutionPolicySchema>;
 export declare const CreateImportStagingRequestSchema: z.ZodObject<{
     companyId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-    importKind: z.ZodEnum<["COMPANIES", "EMPLOYEES", "PDF_EMPLOYEES", "PDF_COMPANIES"]>;
+    importKind: z.ZodEnum<{
+        COMPANIES: "COMPANIES";
+        EMPLOYEES: "EMPLOYEES";
+        PDF_EMPLOYEES: "PDF_EMPLOYEES";
+        PDF_COMPANIES: "PDF_COMPANIES";
+    }>;
     fileName: z.ZodString;
     mimeType: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     base64Content: z.ZodString;
     selectedSheet: z.ZodOptional<z.ZodString>;
     customColumnMapping: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodString>>;
     saveOriginalDocument: z.ZodDefault<z.ZodOptional<z.ZodBoolean>>;
-}, "strip", z.ZodTypeAny, {
-    importKind: "COMPANIES" | "EMPLOYEES" | "PDF_EMPLOYEES" | "PDF_COMPANIES";
-    fileName: string;
-    mimeType: string;
-    base64Content: string;
-    saveOriginalDocument: boolean;
-    companyId?: string | null | undefined;
-    selectedSheet?: string | undefined;
-    customColumnMapping?: Record<string, string> | undefined;
-}, {
-    importKind: "COMPANIES" | "EMPLOYEES" | "PDF_EMPLOYEES" | "PDF_COMPANIES";
-    fileName: string;
-    base64Content: string;
-    companyId?: string | null | undefined;
-    mimeType?: string | undefined;
-    selectedSheet?: string | undefined;
-    customColumnMapping?: Record<string, string> | undefined;
-    saveOriginalDocument?: boolean | undefined;
-}>;
+}, z.core.$strip>;
 export type CreateImportStagingRequestDto = z.input<typeof CreateImportStagingRequestSchema>;
 export declare const UpdateStagingRowRequestSchema: z.ZodObject<{
     correctedData: z.ZodRecord<z.ZodString, z.ZodUnknown>;
-    duplicateResolution: z.ZodOptional<z.ZodEnum<["SKIP", "UPDATE", "MANUAL_REVIEW"]>>;
-}, "strip", z.ZodTypeAny, {
-    correctedData: Record<string, unknown>;
-    duplicateResolution?: "SKIP" | "UPDATE" | "MANUAL_REVIEW" | undefined;
-}, {
-    correctedData: Record<string, unknown>;
-    duplicateResolution?: "SKIP" | "UPDATE" | "MANUAL_REVIEW" | undefined;
-}>;
+    duplicateResolution: z.ZodOptional<z.ZodEnum<{
+        SKIP: "SKIP";
+        UPDATE: "UPDATE";
+        MANUAL_REVIEW: "MANUAL_REVIEW";
+    }>>;
+}, z.core.$strip>;
 export type UpdateStagingRowRequestDto = z.input<typeof UpdateStagingRowRequestSchema>;
 export declare const ConfirmImportBatchRequestSchema: z.ZodObject<{
-    defaultDuplicatePolicy: z.ZodDefault<z.ZodOptional<z.ZodEnum<["SKIP", "UPDATE", "MANUAL_REVIEW"]>>>;
-}, "strip", z.ZodTypeAny, {
-    defaultDuplicatePolicy: "SKIP" | "UPDATE" | "MANUAL_REVIEW";
-}, {
-    defaultDuplicatePolicy?: "SKIP" | "UPDATE" | "MANUAL_REVIEW" | undefined;
-}>;
+    defaultDuplicatePolicy: z.ZodDefault<z.ZodOptional<z.ZodEnum<{
+        SKIP: "SKIP";
+        UPDATE: "UPDATE";
+        MANUAL_REVIEW: "MANUAL_REVIEW";
+    }>>>;
+}, z.core.$strip>;
 export type ConfirmImportBatchRequestDto = z.input<typeof ConfirmImportBatchRequestSchema>;

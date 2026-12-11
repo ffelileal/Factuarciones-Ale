@@ -27,32 +27,6 @@ describe('eliminación de empresas vacías', () => {
             cuit: '30123456789',
             legalName: 'Empresa',
         });
-        describe('propiedad de empresas', () => {
-            it('asigna la empresa nueva al usuario autenticado sin cambiar created_by', async () => {
-                const query = vi
-                    .fn()
-                    .mockResolvedValueOnce({ rows: [], rowCount: 0 })
-                    .mockResolvedValueOnce({
-                    rows: [{
-                            id: 'company-id',
-                            tenant_id: 'tenant-id',
-                            cuit: '30123456789',
-                            is_active: true,
-                            updated_at: new Date('2026-01-01T00:00:00.000Z'),
-                        }],
-                })
-                    .mockResolvedValue({ rows: [], rowCount: 1 });
-                const service = new CompanyService();
-                const input = {
-                    cuit: '30123456789',
-                    legalName: 'Empresa',
-                };
-                await service.createCompany({ query }, context, input);
-                expect(query.mock.calls[1][0]).toContain('owner_user_id');
-                expect(query.mock.calls[1][0]).toContain('created_by');
-                expect(query.mock.calls[1][1]).toEqual(['tenant-id', '30123456789', 'user-id']);
-            });
-        });
         expect(query).toHaveBeenCalledTimes(7);
         expect(query.mock.calls[0][1]).toEqual(['tenant-id', 'company-id']);
         expect(query.mock.calls[1][1]).toEqual(['tenant-id', 'company-id']);
@@ -61,6 +35,32 @@ describe('eliminación de empresas vacías', () => {
         expect(query.mock.calls[4][0]).toContain('DELETE FROM public.company_branches');
         expect(query.mock.calls[5][0]).toContain('DELETE FROM public.company_versions');
         expect(query.mock.calls[6][0]).toContain('DELETE FROM public.companies');
+    });
+    describe('propiedad de empresas', () => {
+        it('asigna la empresa nueva al usuario autenticado sin cambiar created_by', async () => {
+            const query = vi
+                .fn()
+                .mockResolvedValueOnce({ rows: [], rowCount: 0 })
+                .mockResolvedValueOnce({
+                rows: [{
+                        id: 'company-id',
+                        tenant_id: 'tenant-id',
+                        cuit: '30123456789',
+                        is_active: true,
+                        updated_at: new Date('2026-01-01T00:00:00.000Z'),
+                    }],
+            })
+                .mockResolvedValue({ rows: [], rowCount: 1 });
+            const service = new CompanyService();
+            const input = {
+                cuit: '30698448411',
+                legalName: 'Empresa',
+            };
+            await service.createCompany({ query }, context, input);
+            expect(query.mock.calls[1][0]).toContain('owner_user_id');
+            expect(query.mock.calls[1][0]).toContain('created_by');
+            expect(query.mock.calls[1][1]).toEqual(['tenant-id', '30698448411', 'user-id']);
+        });
     });
     it('rechaza la eliminación si la empresa conserva datos asociados', async () => {
         const query = vi

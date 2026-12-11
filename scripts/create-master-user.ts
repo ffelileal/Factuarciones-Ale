@@ -22,8 +22,8 @@ if (!email || !username || !fullName || !password || !adminUrl) {
     'Se requieren MASTER_EMAIL, MASTER_FULL_NAME, MASTER_PASSWORD y DATABASE_ADMIN_URL en .env.',
   );
 }
-if (password.length < 12) {
-  throw new Error('MASTER_PASSWORD debe tener al menos 12 caracteres.');
+if (Array.from(password).length < 8) {
+  throw new Error('MASTER_PASSWORD debe tener al menos 8 caracteres.');
 }
 if (tenantSlugs.length === 0) {
   throw new Error('MASTER_TENANTS debe contener al menos un slug.');

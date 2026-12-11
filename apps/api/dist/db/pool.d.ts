@@ -21,4 +21,6 @@ export declare class TenantContextRequiredError extends Error {
     constructor(message?: string);
 }
 export declare function hashSessionToken(rawToken: string): string;
-export declare function withAuthenticatedTransaction<T>(rawToken: string, requireActiveTenant: boolean, fn: (client: pg.PoolClient, ctx: ActivatedSessionContext) => Promise<T>): Promise<T>;
+export declare function withAuthenticatedTransaction<T>(rawToken: string, requireActiveTenant: boolean, fn: (client: pg.PoolClient, ctx: ActivatedSessionContext) => Promise<T>, options?: {
+    allowPasswordChange?: boolean;
+}): Promise<T>;

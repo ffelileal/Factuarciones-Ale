@@ -5,11 +5,23 @@
 
 -- 1. Crear rol de aplicación sin privilegios BYPASSRLS ni SUPERUSER
 DO $$
+DECLARE
+   app_password TEXT;
 BEGIN
+    app_password := NULLIF(current_setting('app.app_tenant_password', true), '');
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_tenant_user') THEN
-        CREATE ROLE app_tenant_user LOGIN PASSWORD 'app_tenant_secure_pwd_2026' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+        IF app_password IS NULL THEN
+            RAISE EXCEPTION 'APP_TENANT_PASSWORD es requerida para provisionar app_tenant_user';
+        END IF;
+        EXECUTE format(
+            'CREATE ROLE app_tenant_user LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS',
+            app_password
+        );
     ELSE
-        ALTER ROLE app_tenant_user WITH LOGIN PASSWORD 'app_tenant_secure_pwd_2026' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+        ALTER ROLE app_tenant_user WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+        IF app_password IS NOT NULL THEN
+            EXECUTE format('ALTER ROLE app_tenant_user PASSWORD %L', app_password);
+        END IF;
     END IF;
 END
 $$;

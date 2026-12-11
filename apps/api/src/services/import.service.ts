@@ -391,7 +391,7 @@ export class ImportService {
       sourceDocumentId = docRes.rows[0].id;
     }
 
-    const suggestedMapping =
+    const suggestedMapping: Record<string, string> =
       body.customColumnMapping && Object.keys(body.customColumnMapping).length > 0
         ? body.customColumnMapping
         : buildSuggestedColumnMapping(parsed.headers, targetEntity);

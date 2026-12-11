@@ -1,0 +1,129 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 2367 >>
+stream
+BT /F2 20 Tf 56 748 Td (AR-PAYROLL) Tj ET
+BT /F1 12 Tf 56 721 Td (Informe de correccion y estabilizacion de seguridad) Tj ET
+BT /F1 8 Tf 56 702 Td (Fecha: 2026-12-07 | Alcance: API, base local aislada y dependencias) Tj ET
+BT /F2 12 Tf 56 686 Td (Conclusion ejecutiva) Tj ET
+BT /F1 9.5 Tf 56 664 Td (Se implementaron correcciones para la credencial fija y la divulgacion de errores del endpoint) Tj ET
+BT /F1 9.5 Tf 56 650 Td (de salud. La validacion automatizada local paso: compilacion web, validacion Prisma y 51) Tj ET
+BT /F1 9.5 Tf 56 636 Td (pruebas en 10 archivos.) Tj ET
+BT /F1 9.5 Tf 56 622 Td (NO APTO PARA PRODUCCION: npm audit informa 7 vulnerabilidades MODERADAS transitivas asociadas) Tj ET
+BT /F1 9.5 Tf 56 608 Td (al arbol de ExcelJS. La propuesta de bajar ExcelJS 4.4.0 a 3.4.0 se probo y se revirtio:) Tj ET
+BT /F1 9.5 Tf 56 594 Td (introdujo 1 vulnerabilidad alta y rompio la compilacion por incompatibilidad de API) Tj ET
+BT /F1 9.5 Tf 56 580 Td (\(Workbook.subject\).) Tj ET
+BT /F2 12 Tf 56 563 Td (Hallazgos y estado) Tj ET
+BT /F1 9.5 Tf 56 541 Td ([HIGH - corregido] Credencial fija de app_tenant_user en migracion 0002. Ahora) Tj ET
+BT /F1 9.5 Tf 56 527 Td (APP_TENANT_PASSWORD se requiere durante el aprovisionamiento y no se escribe en SQL.) Tj ET
+BT /F1 9.5 Tf 56 513 Td ([MEDIUM - corregido] /api/v1/health divulgaba detalles de error de base de datos. Devuelve) Tj ET
+BT /F1 9.5 Tf 56 499 Td (solo {status: ok} o HTTP 503 con {status: unavailable}; el error se conserva solo en el log) Tj ET
+BT /F1 9.5 Tf 56 485 Td (del servidor.) Tj ET
+BT /F1 9.5 Tf 56 471 Td ([MEDIUM - pendiente] 7 hallazgos moderados en archiver, archiver-utils, glob, rimraf, uuid y) Tj ET
+BT /F1 9.5 Tf 56 457 Td (zip-stream, via ExcelJS. No hay hallazgos altos ni criticos con ExcelJS 4.4.0.) Tj ET
+BT /F2 12 Tf 56 440 Td (Acciones tecnicas realizadas) Tj ET
+BT /F1 9.5 Tf 56 418 Td (Se actualizaron Zod, Prisma y Vitest, se centralizo Vitest y se agrego Vite como peer) Tj ET
+BT /F1 9.5 Tf 56 404 Td (requerido. Prisma ahora usa prisma.config.ts.) Tj ET
+BT /F1 9.5 Tf 56 390 Td (Se corrigieron fixtures y expectativas de pruebas, se agrego un seed de prueba limitado a la) Tj ET
+BT /F1 9.5 Tf 56 376 Td (base local aislada y se ajusto el respaldo para usar DATABASE_ADMIN_URL.) Tj ET
+BT /F1 8 Tf 56 30 Td (AR-PAYROLL | Informe de estabilizacion | Pagina 1) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 2484 >>
+stream
+BT /F2 20 Tf 56 748 Td (Validacion realizada) Tj ET
+BT /F2 12 Tf 56 721 Td (Resultados) Tj ET
+BT /F1 9.5 Tf 56 699 Td (npm run build:web: correcto para contratos, API y cliente desktop. Se observaron advertencias) Tj ET
+BT /F1 9.5 Tf 56 685 Td (no bloqueantes de comentarios PURE en Zod durante el bundle.) Tj ET
+BT /F1 9.5 Tf 56 671 Td (npx prisma validate: esquema valido; DATABASE_URL se fijo a una URL de loopback para evitar) Tj ET
+BT /F1 9.5 Tf 56 657 Td (cualquier acceso remoto.) Tj ET
+BT /F1 9.5 Tf 56 643 Td (npm run test:seed y npm test: 10 archivos y 51 pruebas aprobadas, en PostgreSQL local) Tj ET
+BT /F1 9.5 Tf 56 629 Td (127.0.0.1. La base principal fue ar_payroll_security_audit_20261204 y la de restauracion fue) Tj ET
+BT /F1 9.5 Tf 56 615 Td (ar_payroll_restore_test.) Tj ET
+BT /F1 9.5 Tf 56 601 Td (Prueba aislada del fallo de health: 1/1 aprobada. Prueba de exportacion de respaldo: 1/1) Tj ET
+BT /F1 9.5 Tf 56 587 Td (aprobada.) Tj ET
+BT /F1 9.5 Tf 56 573 Td (npm audit final: 0 criticas, 0 altas y 7 moderadas. ExcelJS 3.4.0 se probo de forma temporal y) Tj ET
+BT /F1 9.5 Tf 56 559 Td (se revirtio: npm audit reporto 1 alta y la API no compilo por Workbook.subject.) Tj ET
+BT /F1 9.5 Tf 56 545 Td (La verificacion se ejecuto con Node 24.0; el proyecto declara Node 22.x y npm emitio) Tj ET
+BT /F1 9.5 Tf 56 531 Td (EBADENGINE. Repetir validacion de release con Node 22.) Tj ET
+BT /F2 12 Tf 56 514 Td (Limites de la validacion) Tj ET
+BT /F1 9.5 Tf 56 492 Td (Las pruebas no constituyen una matriz CRUD/RLS exhaustiva para todos los recursos privados. No) Tj ET
+BT /F1 9.5 Tf 56 478 Td (se ejecuto validacion visual o E2E con Playwright ni una prueba de despliegue. Los resultados) Tj ET
+BT /F1 9.5 Tf 56 464 Td (no certifican el sistema para produccion.) Tj ET
+BT /F2 12 Tf 56 447 Td (Bases de datos y migraciones) Tj ET
+BT /F1 9.5 Tf 56 425 Td (No se aplicaron migraciones ni se realizaron escrituras en bases remotas. El seed y las) Tj ET
+BT /F1 9.5 Tf 56 411 Td (pruebas escribieron exclusivamente en las bases locales aisladas indicadas arriba.) Tj ET
+BT /F1 9.5 Tf 56 397 Td (La modificacion de 0002 solo evita la credencial fija en una aplicacion futura. Si un entorno) Tj ET
+BT /F1 9.5 Tf 56 383 Td (ya tiene 0002 aplicada, la credencial existente requiere rotacion manual autorizada; editar el) Tj ET
+BT /F1 9.5 Tf 56 369 Td (archivo no rota secretos ya provisionados.) Tj ET
+BT /F1 8 Tf 56 30 Td (AR-PAYROLL | Informe de estabilizacion | Pagina 2) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 2130 >>
+stream
+BT /F2 20 Tf 56 748 Td (Pendientes antes de produccion) Tj ET
+BT /F2 12 Tf 56 721 Td (Remediacion y endurecimiento) Tj ET
+BT /F1 9.5 Tf 56 699 Td (Rotar APP_TENANT_PASSWORD / la credencial existente de app_tenant_user en cada entorno que ya) Tj ET
+BT /F1 9.5 Tf 56 685 Td (aplico 0002, usando una ventana autorizada y verificando conexiones posteriores.) Tj ET
+BT /F1 9.5 Tf 56 671 Td (Resolver la cadena de ExcelJS con versiones mantenidas y compatibles, sin introducir) Tj ET
+BT /F1 9.5 Tf 56 657 Td (regresiones; ejecutar pruebas de importacion/exportacion y npm audit tras el cambio.) Tj ET
+BT /F1 9.5 Tf 56 643 Td (Completar pruebas de aislamiento multi-tenant para cada recurso, metodo CRUD, relaciones y) Tj ET
+BT /F1 9.5 Tf 56 629 Td (escenarios de roles; revisar RLS en la base objetivo.) Tj ET
+BT /F1 9.5 Tf 56 615 Td (Agregar E2E de autenticacion y flujos principales, y verificar despliegue, CORS y) Tj ET
+BT /F1 9.5 Tf 56 601 Td (configuracion de secretos en staging.) Tj ET
+BT /F1 9.5 Tf 56 587 Td (Repetir build y suite completa con Node 22.x antes del release.) Tj ET
+BT /F2 12 Tf 56 570 Td (Archivos relevantes) Tj ET
+BT /F1 9.5 Tf 56 548 Td (apps/api/src/server.ts: respuesta publica minima del endpoint de salud.) Tj ET
+BT /F1 9.5 Tf 56 534 Td (apps/api/src/__tests__/health.test.ts: no divulgacion ante fallo de base.) Tj ET
+BT /F1 9.5 Tf 56 520 Td (prisma/migrations/0002_rls_and_immutability_triggers/migration.sql y) Tj ET
+BT /F1 9.5 Tf 56 506 Td (scripts/apply-migrations.ts: provisionamiento sin secreto fijo.) Tj ET
+BT /F1 9.5 Tf 56 492 Td (apps/api/src/services/backup.service.ts: origen de respaldo administrativo configurado.) Tj ET
+BT /F1 9.5 Tf 56 478 Td (apps/api/package.json y package-lock.json: ExcelJS 4.4.0 conservado; moderadas transitivas) Tj ET
+BT /F1 9.5 Tf 56 464 Td (pendientes.) Tj ET
+BT /F2 12 Tf 56 447 Td (Estado final) Tj ET
+BT /F1 9.5 Tf 56 425 Td (NO APTO PARA PRODUCCION - CORRECCIONES PENDIENTES. Las bases remotas permanecieron sin cambios) Tj ET
+BT /F1 9.5 Tf 56 411 Td (durante esta tarea.) Tj ET
+BT /F1 8 Tf 56 30 Td (AR-PAYROLL | Informe de estabilizacion | Pagina 3) Tj ET
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000224 00000 n 
+0000000326 00000 n 
+0000000462 00000 n 
+0000002881 00000 n 
+0000003017 00000 n 
+0000005553 00000 n 
+0000005690 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R /Info << /Title (AR-PAYROLL - Informe de correccion y estabilizacion) /Producer (AR-PAYROLL local report generator) >> >>
+startxref
+7873
+%%EOF

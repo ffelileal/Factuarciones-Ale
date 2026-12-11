@@ -7,6 +7,7 @@ import type {
 import { getPasswordRequirements } from '@ar-payroll/contracts';
 import {
   desktopApiClient,
+  saveDownloadedFile,
   type CompanyDetailResponseDto,
   type CategoryCatalogItemDto,
 } from './lib/apiClient.js';
@@ -51,6 +52,22 @@ type ConfirmationDialog = {
   onConfirm: () => Promise<void>;
 };
 
+type ManagedUserRecord = {
+  id: string;
+  username: string;
+  full_name: string;
+  email: string;
+  status: string;
+  created_at: string;
+  last_login_at: string | null;
+};
+
+type UserDeletionFlow = {
+  user: ManagedUserRecord;
+  step: 'download' | 'confirm';
+  backupDownloaded: boolean;
+};
+
 const SIDEBAR_SECTIONS: Array<{ id: MainSection; icon: string; label: string }> =
   [
     { id: 'DASHBOARD', icon: '🏠', label: 'Inicio' },
@@ -62,7 +79,7 @@ const SIDEBAR_SECTIONS: Array<{ id: MainSection; icon: string; label: string }> 
     { id: 'AUDIT', icon: '🕘', label: 'Actividad' },
     { id: 'ARCA_BATCH', icon: '📄', label: 'ARCA LSD' },
     { id: 'BACKUPS', icon: '💾', label: 'Copias de seguridad' },
-    { id: 'USERS', icon: '👥', label: 'Usuarios' },
+      { id: 'USERS', icon: '👥', label: 'Administración de usuarios' },
   ];
 
 const COMPANY_TABS: Array<{ id: CompanyTab; label: string }> = [
@@ -196,6 +213,18 @@ export function App() {
   } | null>(null);
   const [hasActiveAccount, setHasActiveAccount] = useState(false);
   const [roleCode, setRoleCode] = useState<string | null>(null);
+  const [isGlobalAdmin, setIsGlobalAdmin] = useState(false);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [passwordChangeSaving, setPasswordChangeSaving] = useState(false);
+  const [passwordChangeForm, setPasswordChangeForm] = useState({
+    currentPassword: '',
+    password: '',
+    confirmPassword: '',
+  });
+  const [temporaryPassword, setTemporaryPassword] = useState<{
+    username: string;
+    password: string;
+  } | null>(null);
 
   // Navigation state
   const [activeSection, setActiveSection] = useState<MainSection>('DASHBOARD');
@@ -253,16 +282,8 @@ export function App() {
       created_at: string;
     }>
   >([]);
-  const [managedUsers, setManagedUsers] = useState<
-    Array<{
-      id: string;
-      username: string;
-      full_name: string;
-      email: string;
-      status: string;
-      created_at: string;
-    }>
-  >([]);
+  const [managedUsers, setManagedUsers] = useState<ManagedUserRecord[]>([]);
+  const [adminUserSearch, setAdminUserSearch] = useState('');
   const [dashboardSummary, setDashboardSummary] = useState<{
     companiesCount: number;
     activeCompaniesCount: number;
@@ -291,12 +312,18 @@ export function App() {
   const [confirmingAction, setConfirmingAction] = useState(false);
   const [showManagedUserModal, setShowManagedUserModal] = useState(false);
   const [creatingManagedUser, setCreatingManagedUser] = useState(false);
+  const [editingManagedUser, setEditingManagedUser] = useState<ManagedUserRecord | null>(null);
+  const [savingManagedUser, setSavingManagedUser] = useState(false);
+  const [managedUserEditForm, setManagedUserEditForm] = useState({ fullName: '', username: '' });
+  const [userDeletionFlow, setUserDeletionFlow] = useState<UserDeletionFlow | null>(null);
+  const [deletingManagedUser, setDeletingManagedUser] = useState(false);
   const [managedUserNotice, setManagedUserNotice] = useState<string | null>(null);
   const [managedUserForm, setManagedUserForm] = useState({
     firstName: '',
     lastName: '',
     username: '',
     password: '',
+    confirmPassword: '',
   });
   const [compForm, setCompForm] = useState({
     cuit: '',
@@ -316,7 +343,10 @@ export function App() {
     'EMPLOYEES' | 'COMPANIES' | null
   >(null);
 
-  const loadWorkspaceData = async (keepSelectedCompanyId?: string | null) => {
+  const loadWorkspaceData = async (
+    keepSelectedCompanyId?: string | null,
+    globalAdminOverride = isGlobalAdmin,
+  ) => {
     const [me, compRes, catRes, cbaRes, dashRes, docsRes, auditRes] =
       await Promise.all([
         desktopApiClient.getMe(),
@@ -331,13 +361,15 @@ export function App() {
     setUser(me.user);
     setHasActiveAccount(me.hasActiveAccount);
     setRoleCode(me.roleCode);
+    setIsGlobalAdmin(me.isGlobalAdmin);
+    setMustChangePassword(me.mustChangePassword);
     setCompanies(compRes.companies);
     setCategories(catRes.categories);
     setCbas(cbaRes.cbas);
     setDashboardSummary(dashRes.summary);
     setDocumentsList(docsRes.documents);
     setAuditLogs(auditRes.logs);
-    if (me.roleCode === 'OWNER') {
+    if (globalAdminOverride) {
       const usersRes = await desktopApiClient.listManagedUsers();
       setManagedUsers(usersRes.users);
     } else {
@@ -379,6 +411,8 @@ export function App() {
     setMobileMenuOpen(false);
     setShowCompanyModal(false);
     setShowManagedUserModal(false);
+    setEditingManagedUser(null);
+    setUserDeletionFlow(null);
     setConfirmationDialog(null);
     setEditingCompany(null);
     setManagedUserNotice(null);
@@ -387,6 +421,7 @@ export function App() {
       lastName: '',
       username: '',
       password: '',
+      confirmPassword: '',
     });
     setDossierTarget(null);
     setImportModalTarget(null);
@@ -408,13 +443,23 @@ export function App() {
     setUser(null);
     setHasActiveAccount(false);
     setRoleCode(null);
+    setIsGlobalAdmin(false);
+    setMustChangePassword(false);
     setError(null);
     setEmail('');
     setPassword('');
+    setPasswordChangeForm({
+      currentPassword: '',
+      password: '',
+      confirmPassword: '',
+    });
+    setTemporaryPassword(null);
+    setAdminUserSearch('');
   };
 
   const registrationPasswordRequirements = getPasswordRequirements(registrationForm.password);
   const managedUserPasswordRequirements = getPasswordRequirements(managedUserForm.password);
+  const passwordChangeRequirements = getPasswordRequirements(passwordChangeForm.password);
   const isRegistrationFormValid =
     registrationForm.firstName.trim().length > 0 &&
     registrationForm.firstName.trim().length <= 80 &&
@@ -432,7 +477,23 @@ export function App() {
     managedUserForm.lastName.trim().length <= 80 &&
     /^[A-Za-z0-9._-]{3,30}$/.test(managedUserForm.username) &&
     managedUserForm.password.length <= 128 &&
-    managedUserPasswordRequirements.every((requirement) => requirement.met);
+    managedUserPasswordRequirements.every((requirement) => requirement.met) &&
+    managedUserForm.confirmPassword.length > 0 &&
+    managedUserForm.confirmPassword === managedUserForm.password;
+  const isPasswordChangeFormValid =
+    passwordChangeForm.currentPassword.length >= 8 &&
+    passwordChangeForm.password.length <= 128 &&
+    passwordChangeRequirements.every((requirement) => requirement.met) &&
+    passwordChangeForm.confirmPassword.length > 0 &&
+    passwordChangeForm.password === passwordChangeForm.confirmPassword;
+  const filteredManagedUsers = useMemo(() => {
+    const search = adminUserSearch.trim().toLowerCase();
+    if (!search) return managedUsers;
+    return managedUsers.filter((managedUser) =>
+      [managedUser.full_name, managedUser.username, managedUser.email]
+        .some((value) => value.toLowerCase().includes(search)),
+    );
+  }, [adminUserSearch, managedUsers]);
 
   useEffect(() => {
     (async () => {
@@ -441,8 +502,10 @@ export function App() {
         setUser(me.user);
         setHasActiveAccount(me.hasActiveAccount);
         setRoleCode(me.roleCode);
-        if (me.hasActiveAccount) {
-          await loadWorkspaceData(null);
+        setIsGlobalAdmin(me.isGlobalAdmin);
+        setMustChangePassword(me.mustChangePassword);
+        if (me.hasActiveAccount && !me.mustChangePassword) {
+          await loadWorkspaceData(null, me.isGlobalAdmin);
         }
       } catch {
         await clearSessionTokenSecure();
@@ -451,6 +514,14 @@ export function App() {
       }
     })();
   }, []);
+
+  useEffect(() => {
+    if (activeSection !== 'USERS' || isGlobalAdmin) return;
+    setManagedUsers([]);
+    setShowManagedUserModal(false);
+    setActiveSection('DASHBOARD');
+    setError('Acceso denegado. Solo la cuenta administradora global puede gestionar usuarios.');
+  }, [activeSection, isGlobalAdmin]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -463,10 +534,14 @@ export function App() {
         deviceName: 'web-browser',
       });
       await saveSessionTokenSecure(res.sessionToken);
-      setUser(res.user);
-      setHasActiveAccount(res.hasActiveAccount);
-      if (res.hasActiveAccount) {
-        await loadWorkspaceData(null);
+      const profile = await desktopApiClient.getMe();
+      setUser(profile.user);
+      setHasActiveAccount(profile.hasActiveAccount);
+      setRoleCode(profile.roleCode);
+      setIsGlobalAdmin(profile.isGlobalAdmin);
+      setMustChangePassword(profile.mustChangePassword);
+      if (profile.hasActiveAccount && !profile.mustChangePassword) {
+        await loadWorkspaceData(null, profile.isGlobalAdmin);
       }
     } catch (err) {
       setError(
@@ -474,6 +549,36 @@ export function App() {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleChangePassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!isPasswordChangeFormValid || passwordChangeSaving) return;
+    setError(null);
+    setPasswordChangeSaving(true);
+    try {
+      await desktopApiClient.changeOwnPassword(passwordChangeForm);
+      setPasswordChangeForm({
+        currentPassword: '',
+        password: '',
+        confirmPassword: '',
+      });
+      setMustChangePassword(false);
+      setHasActiveAccount(false);
+      const profile = await desktopApiClient.getMe();
+      setUser(profile.user);
+      setHasActiveAccount(profile.hasActiveAccount);
+      setRoleCode(profile.roleCode);
+      setIsGlobalAdmin(profile.isGlobalAdmin);
+      setMustChangePassword(profile.mustChangePassword);
+      if (profile.hasActiveAccount) {
+        await loadWorkspaceData(null, profile.isGlobalAdmin);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo cambiar la contraseña.');
+    } finally {
+      setPasswordChangeSaving(false);
     }
   };
 
@@ -501,34 +606,6 @@ export function App() {
     }
   };
 
-  const approveManagedUser = async (managedUser: {
-    id: string;
-    full_name: string;
-  }) => {
-    setError(null);
-    setManagedUserNotice(null);
-    try {
-      await desktopApiClient.approveManagedUser(managedUser.id);
-      await loadWorkspaceData();
-      setManagedUserNotice(`Se aprobó el acceso de ${managedUser.full_name}.`);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo aprobar la solicitud.');
-    }
-  };
-
-  const handleApproveManagedUser = (managedUser: {
-    id: string;
-    full_name: string;
-  }) => {
-    setConfirmationDialog({
-      title: 'Aprobar solicitud',
-      message: `¿Aprobar la solicitud de ${managedUser.full_name}?`,
-      confirmLabel: 'Aprobar acceso',
-      tone: 'primary',
-      onConfirm: () => approveManagedUser(managedUser),
-    });
-  };
-
   const handleRefreshAccessStatus = async () => {
     setError(null);
     setLoading(true);
@@ -537,8 +614,10 @@ export function App() {
       setUser(me.user);
       setHasActiveAccount(me.hasActiveAccount);
       setRoleCode(me.roleCode);
-      if (me.hasActiveAccount) {
-        await loadWorkspaceData(null);
+      setIsGlobalAdmin(me.isGlobalAdmin);
+      setMustChangePassword(me.mustChangePassword);
+      if (me.hasActiveAccount && !me.mustChangePassword) {
+        await loadWorkspaceData(null, me.isGlobalAdmin);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo verificar el estado del acceso');
@@ -557,41 +636,199 @@ export function App() {
     clearPrivateState();
   };
 
-  const removeManagedUser = async (managedUser: {
-    id: string;
-    full_name: string;
-    status?: string;
-  }) => {
-    const isPending = managedUser.status === 'PENDING';
+  const setGlobalUserStatus = async (
+    managedUser: { id: string; full_name: string },
+    status: 'ACTIVE' | 'SUSPENDED',
+  ) => {
     setError(null);
     setManagedUserNotice(null);
     try {
-      await desktopApiClient.removeManagedUser(managedUser.id);
+      await desktopApiClient.setGlobalUserStatus(managedUser.id, status);
       await loadWorkspaceData();
-      setManagedUserNotice(
-        isPending
-          ? `Se rechazó la solicitud de ${managedUser.full_name}.`
-          : `Se eliminó el acceso de ${managedUser.full_name}.`,
-      );
+      setManagedUserNotice(status === 'ACTIVE'
+        ? `Se activó la cuenta de ${managedUser.full_name}.`
+        : `Se desactivó la cuenta de ${managedUser.full_name}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al eliminar el usuario');
+      setError(err instanceof Error ? err.message : 'No se pudo actualizar la cuenta.');
     }
   };
 
-  const handleRemoveManagedUser = (managedUser: {
+  const handleGlobalUserStatus = (managedUser: {
     id: string;
     full_name: string;
-    status?: string;
+    status: string;
   }) => {
-    const isPending = managedUser.status === 'PENDING';
-    const action = isPending ? 'Rechazar la solicitud de' : 'Eliminar el acceso de';
+    const nextStatus = managedUser.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+    const activating = nextStatus === 'ACTIVE';
     setConfirmationDialog({
-      title: isPending ? 'Rechazar solicitud' : 'Eliminar acceso',
-      message: `¿${action} ${managedUser.full_name}?`,
-      confirmLabel: isPending ? 'Rechazar solicitud' : 'Eliminar acceso',
-      tone: 'danger',
-      onConfirm: () => removeManagedUser(managedUser),
+      title: activating ? 'Activar cuenta' : 'Desactivar cuenta',
+      message: activating
+        ? `¿Activar la cuenta de ${managedUser.full_name}?`
+        : `¿Desactivar la cuenta de ${managedUser.full_name}? Se cerrarán sus sesiones activas.`,
+      confirmLabel: activating ? 'Activar cuenta' : 'Desactivar cuenta',
+      tone: activating ? 'primary' : 'danger',
+      onConfirm: () => setGlobalUserStatus(managedUser, nextStatus),
     });
+  };
+
+  const resetGlobalUserPassword = async (managedUser: { id: string; full_name: string; username: string }) => {
+    setError(null);
+    setManagedUserNotice(null);
+    try {
+      const result = await desktopApiClient.resetGlobalUserPassword(managedUser.id);
+      setTemporaryPassword({ username: managedUser.username, password: result.temporaryPassword });
+      setManagedUserNotice(`Se generó una contraseña temporal para ${managedUser.full_name}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo restablecer la contraseña.');
+    }
+  };
+
+  const handleResetGlobalUserPassword = (managedUser: {
+    id: string;
+    full_name: string;
+    username: string;
+  }) => {
+    setConfirmationDialog({
+      title: 'Restablecer contraseña',
+      message: `¿Generar una contraseña temporal para ${managedUser.full_name}? La cuenta deberá cambiarla al iniciar sesión.`,
+      confirmLabel: 'Restablecer contraseña',
+      tone: 'danger',
+      onConfirm: () => resetGlobalUserPassword(managedUser),
+    });
+  };
+
+  const handleDownloadGlobalUserBackup = (managedUser: {
+    id: string;
+    full_name: string;
+    username: string;
+  }) => {
+    setConfirmationDialog({
+      title: 'Descargar copia de seguridad',
+      message: `¿Descargar el Excel con los datos asociados a ${managedUser.full_name}?`,
+      confirmLabel: 'Descargar Excel',
+      tone: 'primary',
+      onConfirm: async () => {
+        setError(null);
+        try {
+          const result = await desktopApiClient.downloadGlobalUserBackup(managedUser.id);
+          saveDownloadedFile(
+            result.blob,
+            result.filename ?? `AR_PAYROLL_USUARIO_${managedUser.username}.xlsx`,
+          );
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'No se pudo descargar la copia.');
+        }
+      },
+    });
+  };
+
+  const openManagedUserEditor = (managedUser: ManagedUserRecord) => {
+    setError(null);
+    setManagedUserNotice(null);
+    setManagedUserEditForm({
+      fullName: managedUser.full_name,
+      username: managedUser.username,
+    });
+    setEditingManagedUser(managedUser);
+  };
+
+  const closeManagedUserEditor = () => {
+    if (savingManagedUser) return;
+    setEditingManagedUser(null);
+    setManagedUserEditForm({ fullName: '', username: '' });
+  };
+
+  const isManagedUserEditFormValid =
+    managedUserEditForm.fullName.trim().length > 0 &&
+    managedUserEditForm.fullName.trim().length <= 150 &&
+    /^[A-Za-z0-9._-]{3,30}$/.test(managedUserEditForm.username);
+
+  const handleUpdateManagedUser = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingManagedUser || savingManagedUser || !isManagedUserEditFormValid) return;
+    setError(null);
+    setManagedUserNotice(null);
+    setSavingManagedUser(true);
+    try {
+      await desktopApiClient.updateManagedUser(editingManagedUser.id, {
+        fullName: managedUserEditForm.fullName,
+        username: managedUserEditForm.username,
+      });
+      setEditingManagedUser(null);
+      setManagedUserNotice(`Se actualizaron los datos de ${managedUserEditForm.fullName.trim()}.`);
+      try {
+        await loadWorkspaceData();
+      } catch (cause) {
+        setError(
+          cause instanceof Error
+            ? `Los datos se actualizaron, pero no se pudo refrescar la lista: ${cause.message}`
+            : 'Los datos se actualizaron, pero no se pudo refrescar la lista.',
+        );
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudieron actualizar los datos del usuario.');
+    } finally {
+      setSavingManagedUser(false);
+    }
+  };
+
+  const beginManagedUserDeletion = (managedUser: ManagedUserRecord) => {
+    setError(null);
+    setManagedUserNotice(null);
+    setUserDeletionFlow({
+      user: managedUser,
+      step: 'download',
+      backupDownloaded: false,
+    });
+  };
+
+  const downloadBeforeManagedUserDeletion = async () => {
+    if (!userDeletionFlow || deletingManagedUser) return;
+    setError(null);
+    try {
+      const result = await desktopApiClient.downloadGlobalUserBackup(userDeletionFlow.user.id);
+      saveDownloadedFile(
+        result.blob,
+        result.filename ?? `AR_PAYROLL_USUARIO_${userDeletionFlow.user.username}.xlsx`,
+      );
+      setUserDeletionFlow({ ...userDeletionFlow, step: 'confirm', backupDownloaded: true });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo descargar la copia de seguridad.');
+    }
+  };
+
+  const skipBackupBeforeManagedUserDeletion = () => {
+    if (!userDeletionFlow) return;
+    setError(null);
+    setUserDeletionFlow({ ...userDeletionFlow, step: 'confirm' });
+  };
+
+  const confirmManagedUserDeletion = async () => {
+    if (!userDeletionFlow || userDeletionFlow.step !== 'confirm' || deletingManagedUser) return;
+    setError(null);
+    setManagedUserNotice(null);
+    setDeletingManagedUser(true);
+    try {
+      const result = await desktopApiClient.deleteManagedUser(userDeletionFlow.user.id);
+      const deletedUserName = userDeletionFlow.user.full_name;
+      setUserDeletionFlow(null);
+      setManagedUserNotice(
+        `Se eliminó permanentemente la cuenta de ${deletedUserName} y ${result.deletedRowCount} registros de sus tenants privados.`,
+      );
+      try {
+        await loadWorkspaceData();
+      } catch (cause) {
+        setError(
+          cause instanceof Error
+            ? `La cuenta se eliminó, pero no se pudo refrescar la lista: ${cause.message}`
+            : 'La cuenta se eliminó, pero no se pudo refrescar la lista.',
+        );
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No se pudo eliminar permanentemente la cuenta.');
+    } finally {
+      setDeletingManagedUser(false);
+    }
   };
 
   const closeManagedUserModal = () => {
@@ -601,6 +838,7 @@ export function App() {
       lastName: '',
       username: '',
       password: '',
+      confirmPassword: '',
     });
   };
 
@@ -611,7 +849,12 @@ export function App() {
     setError(null);
     setCreatingManagedUser(true);
     try {
-      await desktopApiClient.createManagedUser(managedUserForm);
+      await desktopApiClient.createManagedUser({
+        firstName: managedUserForm.firstName,
+        lastName: managedUserForm.lastName,
+        username: managedUserForm.username,
+        password: managedUserForm.password,
+      });
       closeManagedUserModal();
       setManagedUserNotice('La cuenta se creó con sus propios datos privados.');
       try {
@@ -802,6 +1045,90 @@ export function App() {
           <p className="text-muted">
             Preparando el sistema...
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (user && mustChangePassword) {
+    return (
+      <div className="login-screen">
+        <div className="login-card">
+          <div className="brand-badge">AR-PAYROLL · ACTUALIZACIÓN DE CONTRASEÑA</div>
+          <div className="login-heading">
+            <h2>Cambiá tu contraseña</h2>
+            <p className="text-muted">
+              La contraseña temporal solo permite completar este cambio antes de ingresar al sistema.
+            </p>
+          </div>
+          {error && <div className="alert-error" role="alert">{error}</div>}
+          <form onSubmit={(event) => void handleChangePassword(event)}>
+            <PasswordField
+              id="temporary-current-password"
+              label="Contraseña temporal"
+              autoComplete="current-password"
+              value={passwordChangeForm.currentPassword}
+              onChange={(value) => setPasswordChangeForm({ ...passwordChangeForm, currentPassword: value })}
+            />
+            <PasswordField
+              id="new-password"
+              label="Nueva contraseña"
+              autoComplete="new-password"
+              value={passwordChangeForm.password}
+              onChange={(value) => setPasswordChangeForm({ ...passwordChangeForm, password: value })}
+              maxLength={128}
+            >
+              {passwordChangeForm.password.length > 0 && (
+                <div className="password-requirements" aria-live="polite">
+                  <p>La contraseña debe cumplir los siguientes requisitos:</p>
+                  <ul>
+                    {passwordChangeRequirements.map((requirement) => (
+                      <li key={requirement.label} className={requirement.met ? 'met' : ''}>
+                        <span aria-hidden="true">{requirement.met ? '✓' : '○'}</span>
+                        {requirement.label}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </PasswordField>
+            <PasswordField
+              id="confirm-new-password"
+              label="Confirmar nueva contraseña"
+              autoComplete="new-password"
+              value={passwordChangeForm.confirmPassword}
+              onChange={(value) => setPasswordChangeForm({ ...passwordChangeForm, confirmPassword: value })}
+              maxLength={128}
+              invalid={
+                passwordChangeForm.confirmPassword.length > 0 &&
+                passwordChangeForm.password !== passwordChangeForm.confirmPassword
+              }
+            >
+              {passwordChangeForm.confirmPassword.length > 0 && (
+                <p
+                  className={passwordChangeForm.password === passwordChangeForm.confirmPassword
+                    ? 'password-match'
+                    : 'password-mismatch'}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {passwordChangeForm.password === passwordChangeForm.confirmPassword
+                    ? '✓ Las contraseñas coinciden.'
+                    : 'Las contraseñas no coinciden.'}
+                </p>
+              )}
+            </PasswordField>
+            <button
+              type="submit"
+              className="btn btn-primary btn-block"
+              disabled={passwordChangeSaving || !isPasswordChangeFormValid}
+            >
+              {passwordChangeSaving ? 'Actualizando…' : 'Guardar nueva contraseña'}
+            </button>
+          </form>
+          <button type="button" className="btn btn-secondary btn-block" onClick={() => void handleLogout()}>
+            Cerrar sesión
+          </button>
         </div>
       </div>
     );
@@ -1024,7 +1351,7 @@ export function App() {
 
         <nav className="sidebar-nav">
           {SIDEBAR_SECTIONS.filter((sec) =>
-            (sec.id !== 'USERS' || roleCode === 'OWNER') &&
+            (sec.id !== 'USERS' || isGlobalAdmin) &&
             (sec.id !== 'BACKUPS' || roleCode === 'OWNER')
           ).map((sec) => (
             <button
@@ -1126,7 +1453,7 @@ export function App() {
         </header>
 
         {error && (
-          <div className="alert-error" style={{ margin: '0.75rem 1.25rem 0' }}>
+          <div className="alert-error" role="alert" style={{ margin: '0.75rem 1.25rem 0' }}>
             {error}
           </div>
         )}
@@ -1875,13 +2202,13 @@ export function App() {
             <BackupWorkspace roleCode={roleCode} />
           )}
 
-          {activeSection === 'USERS' && roleCode === 'OWNER' && (
+          {activeSection === 'USERS' && isGlobalAdmin && (
             <div className="section-container">
               <div className="section-header">
                 <div>
-                  <h2>7. Usuarios de la cuenta</h2>
+                  <h2>Administración global de usuarios</h2>
                   <p className="text-muted">
-                    Cada usuario solo puede consultar y administrar sus propios clientes.
+                    Cuentas registradas en AR-PAYROLL, independientemente de sus tenants.
                   </p>
                 </div>
                 <button
@@ -1899,58 +2226,102 @@ export function App() {
               {managedUserNotice && (
                 <div className="alert alert-success" role="status">{managedUserNotice}</div>
               )}
+              <div className="form-group" style={{ maxWidth: 480, marginBottom: '0.75rem' }}>
+                <label htmlFor="global-user-search">Buscar usuario</label>
+                <input
+                  id="global-user-search"
+                  type="search"
+                  autoComplete="off"
+                  placeholder="Nombre, apellido, usuario o correo"
+                  value={adminUserSearch}
+                  onChange={(event) => setAdminUserSearch(event.target.value)}
+                />
+              </div>
               <div className="spreadsheet-container">
-                <table className="spreadsheet-table">
+                <table className="spreadsheet-table managed-users-table">
                   <thead>
                     <tr>
                       <th>Nombre y apellido</th>
                       <th>Usuario</th>
+                      <th>Correo electrónico</th>
                       <th>Estado</th>
-                      <th>Alta</th>
-                      <th>Acciones</th>
+                      <th>Fecha de registro</th>
+                      <th>Último acceso</th>
+                      <th className="managed-user-actions-heading">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {managedUsers.map((managedUser) => (
+                    {filteredManagedUsers.map((managedUser) => (
                       <tr key={managedUser.id}>
                         <td>{managedUser.full_name}</td>
                         <td className="mono">{managedUser.username}</td>
+                        <td>{managedUser.email}</td>
                         <td>
                           <span className={`badge ${managedUser.status === 'ACTIVE' ? 'badge-success' : 'badge-warning'}`}>
                             {managedUser.status === 'PENDING'
                               ? 'Pendiente de aprobación'
                               : managedUser.status === 'ACTIVE'
                                 ? 'Activo'
-                                : managedUser.status}
+                                : managedUser.status === 'SUSPENDED'
+                                  ? 'Inactivo'
+                                  : managedUser.status === 'LOCKED'
+                                    ? 'Bloqueado'
+                                    : managedUser.status}
                           </span>
                         </td>
                         <td>{String(managedUser.created_at).slice(0, 10)}</td>
-                        <td>
-                          {managedUser.id !== user.id && (
-                            <div className="btn-row">
-                              {managedUser.status === 'PENDING' && (
+                        <td>{managedUser.last_login_at ? String(managedUser.last_login_at).slice(0, 10) : 'Sin accesos'}</td>
+                        <td className="managed-user-actions-cell">
+                          <div className="managed-user-actions">
+                            {managedUser.id !== user?.id && (
+                              <>
                                 <button
                                   type="button"
-                                  className="btn btn-primary btn-xs"
-                                  onClick={() => void handleApproveManagedUser(managedUser)}
+                                  className="btn btn-secondary btn-xs"
+                                  onClick={() => openManagedUserEditor(managedUser)}
                                 >
-                                  Aprobar
+                                  Editar datos
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-xs"
-                                onClick={() => void handleRemoveManagedUser(managedUser)}
-                              >
-                                {managedUser.status === 'PENDING' ? 'Rechazar' : 'Eliminar acceso'}
-                              </button>
-                            </div>
-                          )}
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-xs"
+                                  onClick={() => handleResetGlobalUserPassword(managedUser)}
+                                >
+                                  Restablecer contraseña
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-xs"
+                                  onClick={() => handleGlobalUserStatus(managedUser)}
+                                >
+                                  {managedUser.status === 'ACTIVE' ? 'Desactivar' : 'Activar'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-xs"
+                                  onClick={() => beginManagedUserDeletion(managedUser)}
+                                >
+                                  Eliminar
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-xs managed-user-action-download"
+                              onClick={() => handleDownloadGlobalUserBackup(managedUser)}
+                            >
+                              Descargar Excel
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
-                    {managedUsers.length === 0 && (
-                      <tr><td colSpan={5} className="text-muted">Todavía no hay usuarios vinculados.</td></tr>
+                    {filteredManagedUsers.length === 0 && (
+                      <tr><td colSpan={7} className="text-muted">
+                        {managedUsers.length === 0
+                          ? 'Todavía no hay usuarios registrados.'
+                          : 'No se encontraron cuentas con esa búsqueda.'}
+                      </td></tr>
                     )}
                   </tbody>
                 </table>
@@ -1979,7 +2350,7 @@ export function App() {
               <div className="modal-body">
                 {error && <div className="alert-error" role="alert">{error}</div>}
                 <p className="text-muted">
-                  La cuenta tendrá acceso únicamente a las empresas que cree. Los datos actuales seguirán asignados al OWNER.
+                  Se creará una cuenta privada sin privilegios de administración global. La persona podrá cambiar sus datos de acceso después.
                 </p>
                 <div className="form-grid-2">
                   <div className="form-group">
@@ -2039,6 +2410,29 @@ export function App() {
                       </div>
                     )}
                   </PasswordField>
+                    <PasswordField
+                      id="managed-user-confirm-password"
+                      label="Confirmar contraseña inicial"
+                      autoComplete="new-password"
+                      value={managedUserForm.confirmPassword}
+                      onChange={(value) => setManagedUserForm({ ...managedUserForm, confirmPassword: value })}
+                      maxLength={128}
+                      invalid={
+                        managedUserForm.confirmPassword.length > 0 &&
+                        managedUserForm.password !== managedUserForm.confirmPassword
+                      }
+                    >
+                      {managedUserForm.confirmPassword.length > 0 && (
+                        <p className={managedUserForm.password === managedUserForm.confirmPassword
+                          ? 'password-match'
+                          : 'password-mismatch'}
+                        >
+                          {managedUserForm.password === managedUserForm.confirmPassword
+                            ? '✓ Las contraseñas coinciden.'
+                            : 'Las contraseñas no coinciden.'}
+                        </p>
+                      )}
+                    </PasswordField>
                 </div>
               </div>
               <div className="modal-footer">
@@ -2059,6 +2453,247 @@ export function App() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {editingManagedUser && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h3>Editar usuario</h3>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={closeManagedUserEditor}
+                disabled={savingManagedUser}
+                aria-label="Cerrar"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={(event) => void handleUpdateManagedUser(event)}>
+              <div className="modal-body">
+                {error && <div className="alert-error" role="alert">{error}</div>}
+                <p className="text-muted">
+                  La contraseña se administra por separado mediante el restablecimiento de contraseña.
+                </p>
+                <div className="form-group">
+                  <label htmlFor="edit-managed-user-full-name">Nombre y apellido</label>
+                  <input
+                    id="edit-managed-user-full-name"
+                    autoComplete="name"
+                    value={managedUserEditForm.fullName}
+                    onChange={(event) => setManagedUserEditForm({
+                      ...managedUserEditForm,
+                      fullName: event.target.value,
+                    })}
+                    required
+                    maxLength={150}
+                  />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="edit-managed-user-username">Usuario</label>
+                  <input
+                    id="edit-managed-user-username"
+                    autoComplete="username"
+                    value={managedUserEditForm.username}
+                    onChange={(event) => setManagedUserEditForm({
+                      ...managedUserEditForm,
+                      username: event.target.value,
+                    })}
+                    required
+                    minLength={3}
+                    maxLength={30}
+                    pattern="[A-Za-z0-9._-]+"
+                  />
+                </div>
+                <p className="text-muted">
+                  Correo asociado: {managedUserEditForm.username.trim().toLowerCase()}@local.ar
+                </p>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={closeManagedUserEditor}
+                  disabled={savingManagedUser}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={savingManagedUser || !isManagedUserEditFormValid}
+                >
+                  {savingManagedUser ? 'Guardando…' : 'Guardar cambios'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {userDeletionFlow && (
+        <div className="modal-backdrop">
+          <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="delete-managed-user-title">
+            <div className="modal-header">
+              <h3 id="delete-managed-user-title">
+                {userDeletionFlow.step === 'download' ? 'Antes de eliminar la cuenta' : 'Confirmar eliminación permanente'}
+              </h3>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  if (!deletingManagedUser) {
+                    setUserDeletionFlow(null);
+                    setError(null);
+                  }
+                }}
+                disabled={deletingManagedUser}
+                aria-label="Cerrar"
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              {error && <div className="alert-error" role="alert">{error}</div>}
+              {userDeletionFlow.step === 'download' ? (
+                <>
+                  <p>
+                    ¿Querés descargar un Excel con la información asociada a{' '}
+                    <strong>{userDeletionFlow.user.full_name}</strong> antes de continuar?
+                  </p>
+                  <p className="text-muted">
+                    La eliminación permanente solo se realizará si la cuenta no comparte tenants con otros usuarios y no tiene registros inmutables de auditoría, nómina o documentos. Si no cumple esas condiciones, el servidor rechazará la operación sin borrar datos.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Vas a eliminar permanentemente la cuenta de{' '}
+                    <strong>{userDeletionFlow.user.full_name}</strong> y los datos de sus tenants privados.
+                  </p>
+                  <p className="text-muted">
+                    {userDeletionFlow.backupDownloaded
+                      ? 'Se descargó una copia Excel antes de continuar.'
+                      : 'Elegiste continuar sin descargar una copia Excel.'}
+                    {' '}No se borrarán tenants compartidos ni registros de auditoría, nómina o documentos inmutables; si existen, la operación se bloqueará sin realizar cambios.
+                  </p>
+                </>
+              )}
+            </div>
+            <div className="modal-footer">
+              {userDeletionFlow.step === 'download' ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setUserDeletionFlow(null);
+                      setError(null);
+                    }}
+                    disabled={deletingManagedUser}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={skipBackupBeforeManagedUserDeletion}
+                    disabled={deletingManagedUser}
+                  >
+                    Continuar sin descargar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void downloadBeforeManagedUserDeletion()}
+                    disabled={deletingManagedUser}
+                  >
+                    Descargar Excel
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      if (!deletingManagedUser) {
+                        setError(null);
+                        setUserDeletionFlow({ ...userDeletionFlow, step: 'download' });
+                      }
+                    }}
+                    disabled={deletingManagedUser}
+                  >
+                    Volver
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      setUserDeletionFlow(null);
+                      setError(null);
+                    }}
+                    disabled={deletingManagedUser}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={() => void confirmManagedUserDeletion()}
+                    disabled={deletingManagedUser}
+                  >
+                    {deletingManagedUser ? 'Eliminando…' : 'Eliminar permanentemente'}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {temporaryPassword && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <div className="modal-header">
+              <h3>Contraseña temporal generada</h3>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setTemporaryPassword(null)}
+                aria-label="Cerrar"
+              >
+                ×
+              </button>
+            </div>
+            <div className="modal-body">
+              <p>
+                Compartí esta contraseña temporal con <strong>{temporaryPassword.username}</strong> por un canal seguro.
+                Se solicitará una nueva contraseña en su próximo inicio de sesión.
+              </p>
+              <div className="form-group">
+                <label htmlFor="temporary-password-result">Contraseña temporal (se muestra una sola vez)</label>
+                <input
+                  id="temporary-password-result"
+                  type="text"
+                  readOnly
+                  value={temporaryPassword.password}
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setTemporaryPassword(null)}
+              >
+                Entendido
+              </button>
+            </div>
           </div>
         </div>
       )}

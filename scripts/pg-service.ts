@@ -43,7 +43,9 @@ if (action === 'status') {
     console.log('[PostgreSQL 16] El servidor ya está en ejecución (127.0.0.1:5432).');
   } else {
     console.log('[PostgreSQL 16] Iniciando servidor de base de datos en 127.0.0.1:5432...');
-    execFileSync(pgCtl, ['-D', pgDataDir, '-l', logFile, '-w', 'start'], { stdio: 'inherit' });
+    execFileSync(pgCtl, ['-D', pgDataDir, '-l', logFile, '-w', '-t', '180', 'start'], {
+      stdio: 'inherit',
+    });
     console.log('[PostgreSQL 16] Servidor iniciado correctamente.');
   }
 }

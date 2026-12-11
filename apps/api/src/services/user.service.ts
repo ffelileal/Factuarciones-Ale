@@ -2,6 +2,7 @@ import type pg from 'pg';
 import type { CreateManagedUserRequestDto } from '@ar-payroll/contracts';
 import { AuthenticationError, type ActivatedSessionContext } from '../db/pool.js';
 import { hashPassword } from './password.js';
+import { assertGlobalAdmin } from './global-admin-identity.js';
 
 export class UserService {
   async createManagedUser(
@@ -9,7 +10,7 @@ export class UserService {
     ctx: ActivatedSessionContext,
     input: CreateManagedUserRequestDto,
   ) {
-    this.assertOwner(ctx);
+    assertGlobalAdmin(ctx);
     try {
       const result = await client.query<{
         user_id: string;
@@ -46,7 +47,7 @@ export class UserService {
   }
 
   async listManagedUsers(client: pg.PoolClient, ctx: ActivatedSessionContext) {
-    this.assertOwner(ctx);
+    assertGlobalAdmin(ctx);
     const result = await client.query<{
       user_id: string;
       username: string;
@@ -70,7 +71,7 @@ export class UserService {
     ctx: ActivatedSessionContext,
     userId: string,
   ) {
-    this.assertOwner(ctx);
+    assertGlobalAdmin(ctx);
     try {
       const result = await client.query<{
         approved_user_id: string;
@@ -100,7 +101,7 @@ export class UserService {
     ctx: ActivatedSessionContext,
     userId: string,
   ) {
-    this.assertOwner(ctx);
+    assertGlobalAdmin(ctx);
     try {
       const result = await client.query<{ removed_user_id: string; user_status: string }>(
         'SELECT * FROM auth_internal.remove_managed_user($1)',
@@ -108,21 +109,13 @@ export class UserService {
       );
       return result.rows[0];
     } catch (error) {
-      if (error instanceof Error && error.message.includes('CANNOT_REMOVE_SELF')) {
-        throw new AuthenticationError('No podés eliminar tu propia cuenta OWNER.', 400);
-      }
-      if (error instanceof Error && error.message.includes('CANNOT_REMOVE_OWNER')) {
-        throw new AuthenticationError('La cuenta OWNER no se puede eliminar.', 403);
+      if (error instanceof Error && error.message.includes('CANNOT_REMOVE_GLOBAL_ADMIN')) {
+        throw new AuthenticationError('No se puede desactivar la cuenta administradora global.', 403);
       }
       throw error;
     }
   }
 
-  private assertOwner(ctx: ActivatedSessionContext): void {
-    if (ctx.roleCode !== 'OWNER') {
-      throw new AuthenticationError('Solo el usuario OWNER puede administrar usuarios.', 403);
-    }
-  }
 }
 
 export const userService = new UserService();

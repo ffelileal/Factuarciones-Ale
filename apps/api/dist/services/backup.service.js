@@ -28,21 +28,26 @@ export function createEncryptedFullBackup(outputDir) {
     const rawDumpPath = path.join(backupsDir, `${backupId}.dump.tmp`);
     const encryptedFilePath = path.join(backupsDir, `${backupId}.dump.enc`);
     const manifestPath = path.join(backupsDir, `${backupId}.manifest.json`);
+    const databaseUrl = process.env.DATABASE_ADMIN_URL;
+    if (!databaseUrl) {
+        throw new Error('DATABASE_ADMIN_URL es requerida para crear un backup completo.');
+    }
+    const pgDumpUrl = new URL(databaseUrl);
+    const pgPassword = decodeURIComponent(pgDumpUrl.password);
+    pgDumpUrl.password = '';
+    pgDumpUrl.searchParams.delete('schema');
     const pgDumpBin = resolvePgBin('pg_dump');
     execFileSync(pgDumpBin, [
-        '-h',
-        '127.0.0.1',
-        '-p',
-        '5432',
-        '-U',
-        'postgres',
         '-Fc',
         '--no-owner',
         '--no-acl',
         '-f',
         rawDumpPath,
-        'ar_payroll',
-    ], { stdio: 'pipe' });
+        pgDumpUrl.toString(),
+    ], {
+        stdio: 'pipe',
+        env: { ...process.env, PGPASSWORD: pgPassword },
+    });
     const plaintextBuffer = fs.readFileSync(rawDumpPath);
     fs.unlinkSync(rawDumpPath);
     const plaintextSha256 = crypto.createHash('sha256').update(plaintextBuffer).digest('hex');

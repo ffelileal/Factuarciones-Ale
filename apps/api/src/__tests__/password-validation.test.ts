@@ -27,24 +27,30 @@ describe('password policy', () => {
     expect(getPasswordRequirements(validPassword).every(({ met }) => met)).toBe(true);
   });
 
-  it('accepts a password at the 8-character minimum when all criteria are met', () => {
-    const minimumPassword = 'Aa1!bcde';
-    expect(getPasswordRequirements(minimumPassword).every(({ met }) => met)).toBe(true);
+  it.each([
+    ['Aa1!bcd', false],
+    ['Aa1!bcde', true],
+    ['Aa1!bcdef', true],
+    ['Aa1!bcdefgh', true],
+    ['Aa1!bcdefghi', true],
+  ])('applies the 8-character minimum to password %s', (password, isValid) => {
+    expect(getPasswordRequirements(password).every(({ met }) => met)).toBe(isValid);
     expect(
       RegisterUserRequestSchema.safeParse({
         ...validRegistration,
-        password: minimumPassword,
-        confirmPassword: minimumPassword,
+        password,
+        confirmPassword: password,
       }).success,
-    ).toBe(true);
+    ).toBe(isValid);
     expect(
       CreateManagedUserRequestSchema.safeParse({
         firstName: 'Ana',
         lastName: 'Pérez',
         username: 'ana.perez',
-        password: minimumPassword,
+        password,
       }).success,
-    ).toBe(true);
+    ).toBe(isValid);
+    expect(LoginRequestSchema.safeParse({ email: 'ana.perez', password }).success).toBe(isValid);
   });
 
   it.each([

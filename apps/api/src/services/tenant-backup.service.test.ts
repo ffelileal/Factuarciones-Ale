@@ -1,9 +1,145 @@
 import JSZip from 'jszip';
 import type { PoolClient } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
-import { buildTenantBackupWorkbook } from './tenant-backup.service.js';
+import {
+  buildGlobalUserBackupWorkbook,
+  buildTenantBackupWorkbook,
+} from './tenant-backup.service.js';
 
 describe('respaldo Excel de cuenta', () => {
+  it('limita tenants compartidos a empresas propias y actividad de la cuenta seleccionada', async () => {
+    const tenantId = 'tenant-id';
+    const userId = 'user-id';
+    const companyId = 'company-id';
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const query = vi.fn(async (sql: string, values: unknown[] = []) => {
+      statements.push({ sql, values });
+      if (sql.includes('FROM public.users') && sql.includes('SELECT id, username')) {
+        return {
+          fields: [{ name: 'id' }],
+          rows: [{ id: userId }],
+        };
+      }
+      if (sql.includes('FROM public.tenant_memberships tm')) {
+        return {
+          fields: [{ name: 'tenant_id' }, { name: 'status' }],
+          rows: [{ tenant_id: tenantId, status: 'ACTIVE' }],
+        };
+      }
+      if (sql.includes('owner_user_id = $1')) {
+        return {
+          fields: [{ name: 'id' }, { name: 'tenant_id' }],
+          rows: [{ id: companyId, tenant_id: tenantId }],
+        };
+      }
+      if (sql.includes('FROM public.tenants tenant')) {
+        return { fields: [{ name: 'tenant_id' }], rows: [] };
+      }
+      return { fields: [], rows: [] };
+    });
+
+    await buildGlobalUserBackupWorkbook(
+      { query } as unknown as PoolClient,
+      userId,
+      'Usuario de prueba',
+    );
+
+    const employeeQuery = statements.find(({ sql }) =>
+      sql.includes('SELECT * FROM public.employees'),
+    );
+    expect(employeeQuery?.sql).toContain('company_id = ANY($3::UUID[])');
+    expect(employeeQuery?.values).toEqual([[tenantId], [], [companyId]]);
+
+    const auditQuery = statements.find(({ sql }) =>
+      sql.includes('SELECT * FROM public.audit_logs'),
+    );
+    expect(auditQuery?.sql).toContain('user_id = $3');
+    expect(auditQuery?.values).toEqual([[tenantId], [], userId]);
+
+    const stagingRowsQuery = statements.find(({ sql }) =>
+      sql.includes('SELECT * FROM public.import_staging_rows'),
+    );
+    expect(stagingRowsQuery?.sql).toContain('uploaded_by = $3');
+    expect(stagingRowsQuery?.values).toEqual([[tenantId], [], userId]);
+    expect(statements.some(({ sql }) =>
+      sql.includes('SELECT * FROM public.collective_agreements'),
+    )).toBe(false);
+  });
+
+  it('no incluye todos los datos de un tenant compartido aunque la membresía esté revocada', async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const query = vi.fn(async (sql: string, values: unknown[] = []) => {
+      statements.push({ sql, values });
+      if (sql.includes('FROM public.users') && sql.includes('SELECT id, username')) {
+        return { fields: [{ name: 'id' }], rows: [{ id: 'user-id' }] };
+      }
+      if (sql.includes('FROM public.tenant_memberships tm')) {
+        return {
+          fields: [{ name: 'tenant_id' }, { name: 'status' }],
+          rows: [{ tenant_id: 'tenant-id', status: 'REVOKED' }],
+        };
+      }
+      if (sql.includes('owner_user_id = $1')) {
+        return { fields: [{ name: 'id' }, { name: 'tenant_id' }], rows: [] };
+      }
+      if (sql.includes('FROM public.tenants tenant')) {
+        return { fields: [{ name: 'tenant_id' }], rows: [] };
+      }
+      return { fields: [], rows: [] };
+    });
+
+    await buildGlobalUserBackupWorkbook(
+      { query } as unknown as PoolClient,
+      'user-id',
+      'Usuario de prueba',
+    );
+
+    const employeeQuery = statements.find(({ sql }) =>
+      sql.includes('SELECT * FROM public.employees'),
+    );
+    expect(employeeQuery?.sql).toContain('company_id = ANY($3::UUID[])');
+    expect(employeeQuery?.sql).toContain('tenant_id = ANY($2::UUID[])');
+    expect(employeeQuery?.values).toEqual([['tenant-id'], [], []]);
+    expect(statements.some(({ sql }) => sql.includes('owner_user_id = $2'))).toBe(false);
+  });
+
+  it('exporta el contenido completo solo de tenants sin otros usuarios miembros', async () => {
+    const tenantId = 'tenant-private';
+    const query = vi.fn(async (sql: string, values: unknown[] = []) => {
+      if (sql.includes('FROM public.users') && sql.includes('SELECT id, username')) {
+        return { fields: [{ name: 'id' }], rows: [{ id: 'user-id' }] };
+      }
+      if (sql.includes('FROM public.tenant_memberships tm')) {
+        return {
+          fields: [{ name: 'tenant_id' }, { name: 'status' }],
+          rows: [{ tenant_id: tenantId, status: 'REVOKED' }],
+        };
+      }
+      if (sql.includes('owner_user_id = $1')) {
+        return { fields: [{ name: 'id' }, { name: 'tenant_id' }], rows: [] };
+      }
+      if (sql.includes('FROM public.tenants tenant')) {
+        return {
+          fields: [{ name: 'tenant_id' }],
+          rows: [{ tenant_id: tenantId }],
+        };
+      }
+      return { fields: [], rows: [] };
+    });
+
+    await buildGlobalUserBackupWorkbook(
+      { query } as unknown as PoolClient,
+      'user-id',
+      'Usuario de prueba',
+    );
+
+    const employeeCall = query.mock.calls.find(([sql]) =>
+      sql.includes('SELECT * FROM public.employees'),
+    );
+    expect(employeeCall?.[0]).toContain('tenant_id = ANY($2::UUID[])');
+    expect(employeeCall?.[1]).toEqual([[tenantId], [tenantId], []]);
+  });
+
   it('exporta datos propios, oculta el contexto interno y excluye credenciales', async () => {
     const tenantId = 'tenant-1';
     const statements: Array<{ sql: string; values: unknown[] }> = [];

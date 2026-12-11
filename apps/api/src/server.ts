@@ -3,8 +3,10 @@ import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import {
   LoginRequestSchema,
+  ChangePasswordRequestSchema,
   RegisterUserRequestSchema,
   CreateManagedUserRequestSchema,
+  UpdateManagedUserRequestSchema,
   CreateCompanyRequestSchema,
   UpdateCompanyRequestSchema,
   CreateEmployeeRequestSchema,
@@ -24,10 +26,10 @@ import {
   tenantPool,
 } from './db/pool.js';
 import { authService } from './services/auth.service.js';
+import { globalAdminService } from './services/global-admin.service.js';
 import { CompanyHasRelatedDataError, companyService } from './services/company.service.js';
 import { employeeService } from './services/employee.service.js';
 import { importService } from './services/import.service.js';
-import { userService } from './services/user.service.js';
 import * as payrollService from './services/payroll.service.js';
 import * as tenantBackupService from './services/tenant-backup.service.js';
 import * as arcaBundleService from './services/arca-bundle.service.js';
@@ -47,8 +49,16 @@ export function buildServer(): FastifyInstance {
     bodyLimit: 25 * 1024 * 1024, // Soporta subida de archivos Excel y PDF en base64 hasta ~15MB binarios
   });
 
+  const configuredOrigins = process.env.CORS_ORIGIN
+    ?.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const allowedOrigins = configuredOrigins?.length
+    ? configuredOrigins
+    : ['http://localhost:1420', 'http://127.0.0.1:1420', 'tauri://localhost', 'https://tauri.localhost'];
+
   app.register(cors, {
-    origin: process.env.CORS_ORIGIN ?? true,
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
@@ -86,30 +96,15 @@ export function buildServer(): FastifyInstance {
     });
   });
 
-  // 1. Health & RLS Status Check
-  app.get('/api/v1/health', async () => {
-    const res = await tenantPool.query<{
-      current_user: string;
-      bypass_rls: boolean;
-      table_count: string;
-      rls_forced_count: string;
-    }>(`
-      SELECT
-        current_user,
-        (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user) AS bypass_rls,
-        (SELECT count(*)::text FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_schema_migrations') AS table_count,
-        (SELECT count(*)::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> '_schema_migrations' AND c.relforcerowsecurity = true) AS rls_forced_count
-    `);
-    const row = res.rows[0];
-    return {
-      status: 'ok',
-      engine: 'PostgreSQL 16',
-      dbRole: row.current_user,
-      bypassRls: row.bypass_rls,
-      physicalTables: Number(row.table_count),
-      rlsForcedTables: Number(row.rls_forced_count),
-      timestamp: new Date().toISOString(),
-    };
+  // 1. Health publico minimo
+  app.get('/api/v1/health', async (_request, reply) => {
+    try {
+      await tenantPool.query('SELECT 1');
+      return { status: 'ok' };
+    } catch (error) {
+      app.log.error({ err: error }, 'Database availability probe failed');
+      return reply.status(503).send({ status: 'unavailable' });
+    }
   });
 
   // 2. Autenticación
@@ -150,6 +145,17 @@ export function buildServer(): FastifyInstance {
     return reply.status(200).send(profile);
   });
 
+  app.post('/api/v1/auth/change-password', async (req, reply) => {
+    const token = extractBearerToken(req);
+    const input = ChangePasswordRequestSchema.parse(req.body);
+    const result = await authService.changeOwnPassword(
+      token,
+      input.currentPassword,
+      input.password,
+    );
+    return reply.status(200).send(result);
+  });
+
   app.post('/api/v1/auth/logout', async (req, reply) => {
     const token = extractBearerToken(req);
     await authService.logout(token);
@@ -158,8 +164,14 @@ export function buildServer(): FastifyInstance {
 
   app.get('/api/v1/users', async (req, reply) => {
     const token = extractBearerToken(req);
-    const users = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
-      return userService.listManagedUsers(client, ctx);
+    const query = z.object({
+      search: z.string().trim().max(100).default(''),
+    }).parse(req.query);
+    const users = await withAuthenticatedTransaction(token, false, async (_client, ctx) => {
+      return globalAdminService.listUsers(ctx, query.search, {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+      });
     });
     return reply.status(200).send({ users });
   });
@@ -167,28 +179,100 @@ export function buildServer(): FastifyInstance {
   app.post('/api/v1/users', async (req, reply) => {
     const token = extractBearerToken(req);
     const input = CreateManagedUserRequestSchema.parse(req.body);
-    const user = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
-      return userService.createManagedUser(client, ctx, input);
+    const user = await withAuthenticatedTransaction(token, false, async (_client, ctx) => {
+      return globalAdminService.createUser(ctx, input, {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+      });
     });
     return reply.status(201).send({ user });
+  });
+
+  app.put<{ Params: { userId: string } }>('/api/v1/users/:userId', async (req, reply) => {
+    const token = extractBearerToken(req);
+    const userId = z.string().uuid('Identificador de usuario inválido').parse(req.params.userId);
+    const input = UpdateManagedUserRequestSchema.parse(req.body);
+    const user = await withAuthenticatedTransaction(token, false, async (_client, ctx) => {
+      return globalAdminService.updateUser(ctx, userId, input, {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+      });
+    });
+    return reply.status(200).send({ user });
   });
 
   app.delete<{ Params: { userId: string } }>('/api/v1/users/:userId', async (req, reply) => {
     const token = extractBearerToken(req);
     const userId = z.string().uuid('Identificador de usuario inválido').parse(req.params.userId);
-    const user = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
-      return userService.removeManagedUser(client, ctx, userId);
+    const result = await withAuthenticatedTransaction(token, false, async (_client, ctx) => {
+      return globalAdminService.deleteUser(ctx, userId, {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+      });
+    });
+    return reply.status(200).send(result);
+  });
+
+  app.patch<{ Params: { userId: string } }>('/api/v1/users/:userId/status', async (req, reply) => {
+    const token = extractBearerToken(req);
+    const userId = z.string().uuid('Identificador de usuario inválido').parse(req.params.userId);
+    const input = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']) }).parse(req.body);
+    const user = await withAuthenticatedTransaction(token, false, async (_client, ctx) => {
+      return globalAdminService.setUserStatus(ctx, userId, input.status, {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+      });
     });
     return reply.status(200).send({ user });
   });
+
+  app.post<{ Params: { userId: string } }>(
+    '/api/v1/users/:userId/reset-password',
+    async (req, reply) => {
+      const token = extractBearerToken(req);
+      const userId = z.string().uuid('Identificador de usuario inválido').parse(req.params.userId);
+      const result = await withAuthenticatedTransaction(token, false, async (_client, ctx) => {
+        return globalAdminService.resetPassword(ctx, userId, {
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'] ?? null,
+        });
+      });
+      return reply.status(200).send(result);
+    },
+  );
+
+  app.get<{ Params: { userId: string } }>(
+    '/api/v1/users/:userId/export.xlsx',
+    async (req, reply) => {
+      const token = extractBearerToken(req);
+      const userId = z.string().uuid('Identificador de usuario inválido').parse(req.params.userId);
+      const backup = await withAuthenticatedTransaction(token, false, async (_client, ctx) => {
+        return globalAdminService.exportUser(ctx, userId, {
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'] ?? null,
+        });
+      });
+      reply
+        .header('Content-Type', backup.mimeType)
+        .header('Cache-Control', 'no-store')
+        .header(
+          'Content-Disposition',
+          `attachment; filename*=UTF-8''${encodeURIComponent(backup.filename)}`,
+        );
+      return reply.status(200).send(backup.content);
+    },
+  );
 
   app.post<{ Params: { userId: string } }>(
     '/api/v1/users/:userId/approve',
     async (req, reply) => {
       const token = extractBearerToken(req);
       const userId = z.string().uuid('Identificador de usuario inválido').parse(req.params.userId);
-      const user = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
-        return userService.approvePendingUser(client, ctx, userId);
+      const user = await withAuthenticatedTransaction(token, false, async (_client, ctx) => {
+        return globalAdminService.approvePendingUser(ctx, userId, {
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'] ?? null,
+        });
       });
       return reply.status(200).send({ user });
     },
