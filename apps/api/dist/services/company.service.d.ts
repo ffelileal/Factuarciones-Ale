@@ -23,6 +23,7 @@ export declare class CompanyService {
         arcaDomicilioExplotacion: string | null;
         email: string | null;
         phone: string | null;
+        cbu: string | null;
         vatCondition: string | null;
         artName: string | null;
         artAliquotPct: number;
@@ -53,6 +54,7 @@ export declare class CompanyService {
             arcaDomicilioExplotacion: string | null;
             email: string | null;
             phone: string | null;
+            cbu: string | null;
             vatCondition: string | null;
             artName: string | null;
             artAliquotPct: number;
@@ -81,6 +83,7 @@ export declare class CompanyService {
         cuit: string;
         legalName: string;
         tradeName: string | null;
+        cbu: string;
         primaryActivity: string;
         fiscalAddress: string;
         locality: string;
@@ -116,6 +119,7 @@ export declare class CompanyService {
         arcaDomicilioExplotacion: string | null;
         email: string | null;
         phone: string | null;
+        cbu: string | null;
         vatCondition: string | null;
         artName: string | null;
         artAliquotPct: number;

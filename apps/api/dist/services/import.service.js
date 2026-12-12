@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { SEED_IDS, isValidArgentineCuitOrCuil, } from '@ar-payroll/contracts';
+import { CompanyCbuSchema, SEED_IDS, isValidArgentineCuitOrCuil, } from '@ar-payroll/contracts';
 import { AuthenticationError } from '../db/pool.js';
 import { parseUploadedFile } from './file-parser.service.js';
 import { companyService } from './company.service.js';
@@ -48,6 +48,8 @@ export function buildSuggestedColumnMapping(headers, targetEntity) {
         if (targetEntity === 'COMPANY') {
             if (norm.includes('cuit'))
                 mapping.cuit = h;
+            else if (norm.includes('cbu'))
+                mapping.cbu = h;
             else if (norm.includes('razon') || norm.includes('denominacion') || norm === 'empresa')
                 mapping.legalName = h;
             else if (norm.includes('comercial') || norm.includes('fantasia'))
@@ -101,6 +103,11 @@ export class ImportService {
             const locality = (data.locality ?? 'Córdoba').trim();
             const province = (data.province ?? 'Córdoba').trim();
             const primaryActivity = (data.primaryActivity ?? 'Industria Metalúrgica').trim();
+            const cbuInput = (data.cbu ?? '').trim();
+            const parsedCbu = cbuInput ? CompanyCbuSchema.safeParse(cbuInput) : null;
+            if (parsedCbu && !parsedCbu.success) {
+                errors.push(parsedCbu.error.issues[0]?.message ?? 'El CBU de la empresa es inválido.');
+            }
             if (!cleanCuit) {
                 errors.push('Falta el campo obligatorio CUIT.');
             }
@@ -129,10 +136,14 @@ export class ImportService {
                     }
                 }
             }
+            if (!cbuInput && !duplicateInfo) {
+                errors.push('Falta el CBU obligatorio de la empresa para crearla.');
+            }
             const normalized = {
                 cuit: cleanCuit,
                 legalName,
                 tradeName,
+                cbu: parsedCbu?.success ? parsedCbu.data : cbuInput,
                 fiscalAddress,
                 locality,
                 province,
@@ -586,6 +597,7 @@ export class ImportService {
                     await companyService.updateCompany(client, ctx, dup.existingId, {
                         legalName: row.data.legalName,
                         tradeName: row.data.tradeName || null,
+                        ...(row.data.cbu ? { cbu: row.data.cbu } : {}),
                         fiscalAddress: row.data.fiscalAddress,
                         locality: row.data.locality,
                         province: row.data.province,
@@ -598,6 +610,7 @@ export class ImportService {
                         cuit: row.data.cuit,
                         legalName: row.data.legalName,
                         tradeName: row.data.tradeName || null,
+                        cbu: row.data.cbu,
                         fiscalAddress: row.data.fiscalAddress,
                         locality: row.data.locality,
                         province: row.data.province,

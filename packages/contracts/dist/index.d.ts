@@ -81,6 +81,7 @@ export declare const RegisterUserRequestSchema: z.ZodObject<{
     confirmPassword: z.ZodString;
 }, z.core.$strip>;
 export type RegisterUserRequestDto = z.infer<typeof RegisterUserRequestSchema>;
+export declare const CompanyCbuSchema: z.ZodPipe<z.ZodString, z.ZodTransform<string, string>>;
 export declare const CompanySchema: z.ZodObject<{
     id: z.ZodString;
     tenantId: z.ZodString;
@@ -95,6 +96,7 @@ export declare const CompanySchema: z.ZodObject<{
     postalCode: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     email: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     phone: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    cbu: z.ZodNullable<z.ZodString>;
     vatCondition: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     artName: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     artAliquotPct: z.ZodOptional<z.ZodNumber>;
@@ -125,6 +127,7 @@ export declare const CreateCompanyRequestSchema: z.ZodObject<{
     postalCode: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     email: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     phone: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    cbu: z.ZodPipe<z.ZodString, z.ZodTransform<string, string>>;
     artName: z.ZodDefault<z.ZodOptional<z.ZodString>>;
     artAliquotPct: z.ZodDefault<z.ZodOptional<z.ZodNumber>>;
     artFixedAmount: z.ZodDefault<z.ZodOptional<z.ZodNumber>>;
@@ -150,6 +153,7 @@ export declare const UpdateCompanyRequestSchema: z.ZodObject<{
     postalCode: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     email: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     phone: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
+    cbu: z.ZodOptional<z.ZodPipe<z.ZodString, z.ZodTransform<string, string>>>;
     artName: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodString>>>;
     artAliquotPct: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodNumber>>>;
     artFixedAmount: z.ZodOptional<z.ZodDefault<z.ZodOptional<z.ZodNumber>>>;

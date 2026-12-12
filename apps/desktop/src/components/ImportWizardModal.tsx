@@ -211,7 +211,7 @@ export function ImportWizardModal({
                       <option value="EMPLOYEES">Empleados de {companyName}</option>
                     )}
                     <option value="COMPANIES">
-                      Empresas (Razón social, CUIT, Domicilio)
+                      Empresas (Razón social, CUIT, CBU, Domicilio)
                     </option>
                   </select>
                 </div>
@@ -389,6 +389,7 @@ export function ImportWizardModal({
                           <th>Razón Social</th>
                           <th>Nombre Comercial</th>
                           <th>CUIT</th>
+                          <th>CBU</th>
                           <th>Domicilio</th>
                         </>
                       )}
@@ -594,6 +595,23 @@ export function ImportWizardModal({
                                   />
                                 ) : (
                                   p.cuit || '—'
+                                )}
+                              </td>
+                              <td className="mono">
+                                {isEditing ? (
+                                  <input
+                                    className="cell-input"
+                                    inputMode="numeric"
+                                    value={p.cbu ?? ''}
+                                    onChange={(e) =>
+                                      setEditValues({
+                                        ...editValues,
+                                        cbu: e.target.value,
+                                      })
+                                    }
+                                  />
+                                ) : (
+                                  p.cbu || '—'
                                 )}
                               </td>
                               <td>

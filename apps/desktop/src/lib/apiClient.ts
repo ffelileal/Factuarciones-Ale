@@ -702,21 +702,6 @@ export const desktopApiClient = {
       }>;
     }>('/api/v1/documents'),
 
-  listAuditLogs: () =>
-    apiRequest<{
-      logs: Array<{
-        id: string;
-        tenant_id: string;
-        user_id: string | null;
-        action: string;
-        module: string;
-        target_table: string;
-        target_id: string | null;
-        outcome: string;
-        created_at: string;
-      }>;
-    }>('/api/v1/audit-logs'),
-
   listExcelBackups: () =>
     apiRequest<{
       backups: Array<{

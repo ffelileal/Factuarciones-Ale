@@ -149,6 +149,10 @@ export const RegisterUserRequestSchema = CreateManagedUserRequestSchema
 // ============================================================================
 // EMPRESAS (FASE B)
 // ============================================================================
+export const CompanyCbuSchema = z
+    .string()
+    .transform((value) => value.replace(/\s/g, ''))
+    .refine((value) => /^\d{22}$/.test(value), 'El CBU debe contener exactamente 22 dígitos numéricos.');
 export const CompanySchema = z.object({
     id: z.string().uuid(),
     tenantId: z.string().uuid(),
@@ -163,6 +167,7 @@ export const CompanySchema = z.object({
     postalCode: z.string().nullable().optional(),
     email: z.string().nullable().optional(),
     phone: z.string().nullable().optional(),
+    cbu: z.string().nullable(),
     vatCondition: z.string().nullable().optional(),
     artName: z.string().nullable().optional(),
     artAliquotPct: z.number().optional(),
@@ -192,6 +197,7 @@ export const CreateCompanyRequestSchema = z.object({
     postalCode: z.string().optional().default('5000'),
     email: z.string().email().optional().default('administracion@empresa.com.ar'),
     phone: z.string().nullable().optional(),
+    cbu: CompanyCbuSchema,
     artName: z.string().optional().default('Prevención ART'),
     artAliquotPct: z.number().optional().default(3.5),
     artFixedAmount: z.number().optional().default(1100),

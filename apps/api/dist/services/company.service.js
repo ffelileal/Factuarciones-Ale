@@ -1,4 +1,4 @@
-import { SEED_IDS, isValidArgentineCuitOrCuil, } from '@ar-payroll/contracts';
+import { CompanyCbuSchema, SEED_IDS, isValidArgentineCuitOrCuil, } from '@ar-payroll/contracts';
 import { AuthenticationError, TenantContextRequiredError, } from '../db/pool.js';
 export class CompanyHasRelatedDataError extends Error {
     constructor(recordType) {
@@ -28,6 +28,7 @@ export class CompanyService {
         cv.postal_code,
         cv.email,
         cv.phone,
+        cv.cbu,
         cv.vat_condition,
         cv.art_name,
         cv.art_aliquot_pct::text,
@@ -60,6 +61,7 @@ export class CompanyService {
                     : r.fiscal_address,
             email: r.email,
             phone: r.phone,
+            cbu: r.cbu?.trim() || null,
             vatCondition: r.vat_condition,
             artName: r.art_name,
             artAliquotPct: Number(r.art_aliquot_pct ?? 0),
@@ -148,6 +150,7 @@ export class CompanyService {
         if (ctx.roleCode === 'VIEWER') {
             throw new AuthenticationError('El rol VIEWER no tiene permisos para crear empresas.', 403);
         }
+        const cleanCbu = CompanyCbuSchema.parse(body.cbu);
         const cleanCuit = body.cuit.replace(/\D/g, '');
         if (!isValidArgentineCuitOrCuil(cleanCuit)) {
             throw new Error(`El CUIT ${body.cuit} es inválido (falló dígito verificador Módulo 11).`);
@@ -168,12 +171,12 @@ export class CompanyService {
          tenant_id, company_id, version, valid_from, legal_name, trade_name,
          person_type, company_type, activity_start_date, main_activity, arca_activity_code,
          vat_condition, fiscal_address, legal_address, province, locality, postal_code,
-         phone, email, art_name, art_aliquot_pct, art_fixed_amount, created_by
+         phone, email, cbu, art_name, art_aliquot_pct, art_fixed_amount, created_by
        ) VALUES (
          $1, $2, 1, CURRENT_DATE, $3, $4,
          $5, $6, CURRENT_DATE, $7, $8,
          $9, $10, $10, $11, $12, $13,
-         $14, $15, $16, $17, $18, $19
+         $14, $15, $16, $17, $18, $19, $20
        )`, [
             ctx.activeTenantId,
             comp.id,
@@ -190,6 +193,7 @@ export class CompanyService {
             body.postalCode ?? '5000',
             body.phone ?? null,
             body.email ?? 'administracion@empresa.com.ar',
+            cleanCbu,
             body.artName ?? 'Prevención ART',
             body.artAliquotPct ?? 3.5,
             body.artFixedAmount ?? 1100,
@@ -223,6 +227,7 @@ export class CompanyService {
             cuit: comp.cuit,
             legalName: body.legalName,
             tradeName: body.tradeName ?? null,
+            cbu: cleanCbu,
             primaryActivity: body.primaryActivity ?? 'Industria Metalúrgica',
             fiscalAddress,
             locality,
@@ -374,7 +379,7 @@ export class CompanyService {
               cv.legal_name, cv.trade_name, cv.person_type, cv.company_type,
               cv.main_activity, cv.arca_activity_code, cv.vat_condition,
               cv.fiscal_address, cv.locality, cv.province, cv.postal_code,
-              cv.phone, cv.email, cv.art_name, cv.art_aliquot_pct::text, cv.art_fixed_amount::text
+              cv.phone, cv.email, cv.cbu, cv.art_name, cv.art_aliquot_pct::text, cv.art_fixed_amount::text
        FROM public.companies c
        JOIN public.company_versions cv
          ON cv.tenant_id = c.tenant_id AND cv.company_id = c.id AND cv.version = c.current_version
@@ -383,6 +388,7 @@ export class CompanyService {
             return null;
         }
         const cur = currentRes.rows[0];
+        const nextCbu = body.cbu !== undefined ? CompanyCbuSchema.parse(body.cbu) : cur.cbu;
         const nextVersion = cur.current_version + 1;
         const nextIsActive = body.isActive !== undefined ? body.isActive : cur.is_active;
         await client.query(`UPDATE public.company_versions
@@ -392,12 +398,12 @@ export class CompanyService {
          tenant_id, company_id, version, valid_from, legal_name, trade_name,
          person_type, company_type, activity_start_date, main_activity, arca_activity_code,
          vat_condition, fiscal_address, legal_address, province, locality, postal_code,
-         phone, email, art_name, art_aliquot_pct, art_fixed_amount, created_by
+         phone, email, cbu, art_name, art_aliquot_pct, art_fixed_amount, created_by
        ) VALUES (
          $1, $2, $3, CURRENT_DATE, $4, $5,
          $6, $7, CURRENT_DATE, $8, $9,
          $10, $11, $11, $12, $13, $14,
-         $15, $16, $17, $18, $19, $20
+         $15, $16, $17, $18, $19, $20, $21
        )`, [
             ctx.activeTenantId,
             companyId,
@@ -415,6 +421,7 @@ export class CompanyService {
             body.postalCode ?? cur.postal_code,
             body.phone !== undefined ? body.phone : cur.phone,
             body.email ?? cur.email,
+            nextCbu,
             body.artName ?? cur.art_name,
             body.artAliquotPct ?? Number(cur.art_aliquot_pct),
             body.artFixedAmount ?? Number(cur.art_fixed_amount),

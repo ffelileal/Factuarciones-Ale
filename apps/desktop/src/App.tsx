@@ -4,7 +4,10 @@ import type {
   CompanyDto,
   EmployeeGridRowDto,
 } from '@ar-payroll/contracts';
-import { getPasswordRequirements } from '@ar-payroll/contracts';
+import {
+  CompanyCbuSchema,
+  getPasswordRequirements,
+} from '@ar-payroll/contracts';
 import {
   desktopApiClient,
   saveDownloadedFile,
@@ -30,7 +33,6 @@ type MainSection =
   | 'PAYROLLS'
   | 'DOCUMENTS'
   | 'REPORTS'
-  | 'AUDIT'
   | 'ARCA_BATCH'
   | 'BACKUPS'
   | 'USERS';
@@ -76,7 +78,6 @@ const SIDEBAR_SECTIONS: Array<{ id: MainSection; icon: string; label: string }> 
     { id: 'PAYROLLS', icon: '🧮', label: 'Liquidaciones' },
     { id: 'DOCUMENTS', icon: '📁', label: 'Documentos' },
     { id: 'REPORTS', icon: '📊', label: 'Reportes' },
-    { id: 'AUDIT', icon: '🕘', label: 'Actividad' },
     { id: 'ARCA_BATCH', icon: '📄', label: 'ARCA LSD' },
     { id: 'BACKUPS', icon: '💾', label: 'Copias de seguridad' },
       { id: 'USERS', icon: '👥', label: 'Administración de usuarios' },
@@ -91,41 +92,6 @@ const COMPANY_TABS: Array<{ id: CompanyTab; label: string }> = [
   { id: 'CONVENIOS', label: 'Convenio' },
   { id: 'GENERAL', label: 'Datos de la empresa' },
 ];
-
-const AUDIT_ACTION_LABELS: Record<string, string> = {
-  AUTH_LOGIN_SUCCESS: 'Inicio de sesión',
-  AUTH_LOGOUT: 'Cierre de sesión',
-  AUTH_REVOKE_ALL_SESSIONS: 'Cierre de todas las sesiones',
-  USER_INVITATION_CREATED: 'Invitación de usuario creada',
-  USER_REGISTRATION_REQUESTED: 'Solicitud de acceso recibida',
-  USER_REGISTRATION_APPROVED: 'Acceso de usuario aprobado',
-  USER_REGISTRATION_REJECTED: 'Solicitud de acceso rechazada',
-  TENANT_SWITCH_SUCCESS: 'Cambio de cuenta',
-  TENANT_SWITCH_DENIED: 'Cambio de cuenta rechazado',
-  COMPANY_CREATE: 'Alta de empresa',
-  COMPANY_UPDATE: 'Modificación de empresa',
-  COMPANY_ARCHIVE: 'Empresa archivada',
-  COMPANY_ACTIVATE: 'Empresa reactivada',
-  EMPLOYEE_CREATE: 'Alta de empleado',
-  EMPLOYEE_INLINE_UPDATE: 'Edición de empleado',
-  EMPLOYEE_BULK_UPDATE: 'Edición masiva de empleados',
-  IMPORT_STAGING_CREATE: 'Archivo cargado para revisión',
-  IMPORT_BATCH_CONFIRM: 'Importación confirmada',
-  PAYROLL_PERIOD_CREATE: 'Apertura de período',
-  PAYROLL_NOVELTIES_SAVE: 'Carga de novedades',
-  PAYROLL_CALCULATE: 'Cálculo de liquidación',
-  PAYROLL_APPROVE_IMMUTABLE: 'Liquidación aprobada',
-};
-
-function humanizeAction(code: string): string {
-  return (
-    AUDIT_ACTION_LABELS[code] ??
-    code
-      .toLowerCase()
-      .replace(/_/g, ' ')
-      .replace(/^\w/, (c) => c.toUpperCase())
-  );
-}
 
 function formatCuit(raw: string): string {
   const d = (raw ?? '').replace(/\D/g, '');
@@ -235,6 +201,19 @@ export function App() {
   const [activeCompanyTab, setActiveCompanyTab] =
     useState<CompanyTab>('EMPLOYEES');
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const handleMenuKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleMenuKeyDown);
+    return () => window.removeEventListener('keydown', handleMenuKeyDown);
+  }, [mobileMenuOpen]);
+
   // Data state
   const [companies, setCompanies] = useState<CompanyDto[]>([]);
   const [selectedCompanyDetail, setSelectedCompanyDetail] =
@@ -266,19 +245,6 @@ export function App() {
       size_bytes: string;
       sha256_hash: string;
       is_immutable: boolean;
-      created_at: string;
-    }>
-  >([]);
-  const [auditLogs, setAuditLogs] = useState<
-    Array<{
-      id: string;
-      tenant_id: string;
-      user_id: string | null;
-      action: string;
-      module: string;
-      target_table: string;
-      target_id: string | null;
-      outcome: string;
       created_at: string;
     }>
   >([]);
@@ -329,6 +295,7 @@ export function App() {
     cuit: '',
     legalName: '',
     tradeName: '',
+    cbu: '',
     fiscalAddress: '',
     locality: 'Trenque Lauquen',
     province: 'Buenos Aires',
@@ -347,7 +314,7 @@ export function App() {
     keepSelectedCompanyId?: string | null,
     globalAdminOverride = isGlobalAdmin,
   ) => {
-    const [me, compRes, catRes, cbaRes, dashRes, docsRes, auditRes] =
+    const [me, compRes, catRes, cbaRes, dashRes, docsRes] =
       await Promise.all([
         desktopApiClient.getMe(),
         desktopApiClient.listCompanies(),
@@ -355,7 +322,6 @@ export function App() {
         desktopApiClient.listCbas(),
         desktopApiClient.getDashboardSummary(),
         desktopApiClient.listDocuments(),
-        desktopApiClient.listAuditLogs(),
       ]);
 
     setUser(me.user);
@@ -368,7 +334,6 @@ export function App() {
     setCbas(cbaRes.cbas);
     setDashboardSummary(dashRes.summary);
     setDocumentsList(docsRes.documents);
-    setAuditLogs(auditRes.logs);
     if (globalAdminOverride) {
       const usersRes = await desktopApiClient.listManagedUsers();
       setManagedUsers(usersRes.users);
@@ -402,7 +367,6 @@ export function App() {
     setCategories([]);
     setCbas([]);
     setDocumentsList([]);
-    setAuditLogs([]);
     setManagedUsers([]);
     setDashboardSummary(null);
     setSelectedCompanyId(null);
@@ -429,6 +393,7 @@ export function App() {
       cuit: '',
       legalName: '',
       tradeName: '',
+      cbu: '',
       fiscalAddress: '',
       locality: 'Trenque Lauquen',
       province: 'Buenos Aires',
@@ -880,6 +845,7 @@ export function App() {
       cuit: '',
       legalName: '',
       tradeName: '',
+      cbu: '',
       fiscalAddress: '',
       locality: 'Trenque Lauquen',
       province: 'Buenos Aires',
@@ -895,6 +861,7 @@ export function App() {
       cuit: comp.cuit,
       legalName: comp.legalName,
       tradeName: comp.tradeName ?? '',
+      cbu: comp.cbu ?? '',
       fiscalAddress: comp.fiscalAddress ?? comp.arcaDomicilioExplotacion ?? '',
       locality: comp.locality ?? 'Trenque Lauquen',
       province: comp.province ?? 'Buenos Aires',
@@ -907,6 +874,22 @@ export function App() {
     e.preventDefault();
     if (savingCompany) return;
     setError(null);
+
+    let cbu: string | undefined;
+    if (!editingCompany || compForm.cbu.trim() || editingCompany.cbu) {
+      const validatedCbu = CompanyCbuSchema.safeParse(compForm.cbu);
+      if (!validatedCbu.success) {
+        setError(validatedCbu.error.issues[0]?.message ?? 'El CBU ingresado es inválido.');
+        return;
+      }
+      cbu = validatedCbu.data;
+    }
+
+    if (!editingCompany && cbu === undefined) {
+      setError('El CBU de la empresa es obligatorio.');
+      return;
+    }
+
     setSavingCompany(true);
     try {
       if (editingCompany) {
@@ -918,8 +901,13 @@ export function App() {
           locality: compForm.locality || undefined,
           province: compForm.province || undefined,
           primaryActivity: compForm.primaryActivity || null,
+          ...(cbu === undefined ? {} : { cbu }),
         });
       } else {
+        if (!cbu) {
+          setError('El CBU de la empresa es obligatorio.');
+          return;
+        }
         await desktopApiClient.createCompany({
           cuit: compForm.cuit,
           legalName: compForm.legalName,
@@ -928,6 +916,7 @@ export function App() {
           locality: compForm.locality || undefined,
           province: compForm.province || undefined,
           primaryActivity: compForm.primaryActivity || null,
+          cbu,
         });
       }
       setShowCompanyModal(false);
@@ -1333,7 +1322,7 @@ export function App() {
         />
       )}
       {/* Compact 6-Section Left Sidebar */}
-      <aside className="app-sidebar">
+      <aside id="app-navigation" className="app-sidebar">
         <button
           type="button"
           className="mobile-sidebar-close"
@@ -1349,7 +1338,7 @@ export function App() {
           </div>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" aria-label="Navegación principal">
           {SIDEBAR_SECTIONS.filter((sec) =>
             (sec.id !== 'USERS' || isGlobalAdmin) &&
             (sec.id !== 'BACKUPS' || roleCode === 'OWNER')
@@ -1359,6 +1348,7 @@ export function App() {
               className={`sidebar-link ${
                 activeSection === sec.id ? 'active' : ''
               }`}
+              aria-current={activeSection === sec.id ? 'page' : undefined}
               onClick={() => {
                 setActiveSection(sec.id);
                 setMobileMenuOpen(false);
@@ -1396,6 +1386,7 @@ export function App() {
             type="button"
             className="mobile-menu-button"
             aria-label="Abrir menú"
+            aria-controls="app-navigation"
             aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(true)}
           >
@@ -1923,40 +1914,42 @@ export function App() {
                 {activeCompanyTab === 'CONVENIOS' && (
                   <div className="tab-panel">
                     <h4>Convenios Colectivos y Escalas Vigentes Aplicables</h4>
-                    <table className="spreadsheet-table">
-                      <thead>
-                        <tr>
-                          <th>Código CCT</th>
-                          <th>Nombre del Convenio</th>
-                          <th>Rama</th>
-                          <th>Categoría</th>
-                          <th>Valor Hora</th>
-                          <th>Básico Mensual</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {categories.map((cat) => (
-                          <tr key={cat.id}>
-                            <td className="mono">
-                              <strong>{cat.cct_number}</strong>
-                            </td>
-                            <td>{cat.agreement_name}</td>
-                            <td>{cat.branch_name}</td>
-                            <td>
-                              <strong>{cat.name}</strong> ({cat.code})
-                            </td>
-                            <td className="mono">
-                              {cat.hourly_rate ? `$${cat.hourly_rate}` : '—'}
-                            </td>
-                            <td className="mono">
-                              {cat.monthly_basic
-                                ? `$${cat.monthly_basic}`
-                                : '—'}
-                            </td>
+                    <div className="table-scroll">
+                      <table className="spreadsheet-table">
+                        <thead>
+                          <tr>
+                            <th>Código CCT</th>
+                            <th>Nombre del Convenio</th>
+                            <th>Rama</th>
+                            <th>Categoría</th>
+                            <th>Valor Hora</th>
+                            <th>Básico Mensual</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {categories.map((cat) => (
+                            <tr key={cat.id}>
+                              <td className="mono">
+                                <strong>{cat.cct_number}</strong>
+                              </td>
+                              <td>{cat.agreement_name}</td>
+                              <td>{cat.branch_name}</td>
+                              <td>
+                                <strong>{cat.name}</strong> ({cat.code})
+                              </td>
+                              <td className="mono">
+                                {cat.hourly_rate ? `$${cat.hourly_rate}` : '—'}
+                              </td>
+                              <td className="mono">
+                                {cat.monthly_basic
+                                  ? `$${cat.monthly_basic}`
+                                  : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
 
@@ -2136,54 +2129,6 @@ export function App() {
                         <td>
                           <span className="badge badge-success">
                             {c.isActive ? 'ACTIVE' : 'ARCHIVED'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* SECTION 6: AUDITORIA Y SEGURIDAD */}
-          {activeSection === 'AUDIT' && (
-            <div className="section-container">
-              <div className="section-header">
-                <div>
-                  <h2>6. Auditoría y seguridad</h2>
-                  <p className="text-muted">
-                    Registro de actividad de tu cuenta.
-                  </p>
-                </div>
-              </div>
-              <div className="spreadsheet-container">
-                <table className="spreadsheet-table">
-                  <thead>
-                    <tr>
-                      <th>Fecha y Hora</th>
-                      <th>Acción</th>
-                      <th>Módulo</th>
-                      <th>Tabla</th>
-                      <th>Resultado</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {auditLogs.map((log) => (
-                      <tr key={log.id}>
-                        <td className="mono">
-                          {String(log.created_at).slice(0, 19).replace('T', ' ')}
-                        </td>
-                        <td>
-                          <span className="badge badge-neutral">
-                            {log.action}
-                          </span>
-                        </td>
-                        <td className="mono">{log.module}</td>
-                        <td className="mono">{log.target_table}</td>
-                        <td>
-                          <span className="badge badge-success">
-                            {log.outcome}
                           </span>
                         </td>
                       </tr>
@@ -2787,6 +2732,29 @@ export function App() {
                         setCompForm({ ...compForm, locality: e.target.value })
                       }
                     />
+                  </div>
+                </div>
+                <h4 style={{ marginTop: '1rem' }}>3. Datos bancarios</h4>
+                <div className="form-grid-2">
+                  <div className="form-group">
+                    <label htmlFor="company-cbu">CBU de la empresa</label>
+                    <input
+                      id="company-cbu"
+                      className="mono"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="22 dígitos"
+                      value={compForm.cbu}
+                      onChange={(e) =>
+                        setCompForm({ ...compForm, cbu: e.target.value })
+                      }
+                      required={!editingCompany || Boolean(editingCompany.cbu)}
+                      aria-describedby="company-cbu-help"
+                    />
+                    <span id="company-cbu-help" className="text-muted">
+                      Ingresá 22 dígitos; podés pegarlo con espacios.
+                    </span>
                   </div>
                 </div>
               </div>

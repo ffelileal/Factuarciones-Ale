@@ -370,9 +370,9 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
             <div className="toolbar-left">
               <strong>Período de carga:</strong>
               <select
+                className="payroll-period-select"
                 value={selectedPeriodId}
                 onChange={(e) => setSelectedPeriodId(e.target.value)}
-                style={{ minWidth: '280px' }}
               >
                 {(workspace?.periods ?? []).map((p) => (
                   <option key={p.id} value={p.id}>
@@ -835,9 +835,9 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
             <div className="toolbar-left">
               <strong>Filtrar por liquidación:</strong>
               <select
+                className="payroll-filter-select"
                 value={selectedPayrollFilterId}
                 onChange={(e) => setSelectedPayrollFilterId(e.target.value)}
-                style={{ minWidth: '300px' }}
               >
                 <option value="ALL">
                   Todas las liquidaciones ({workspace?.payslips.length ?? 0}{' '}
