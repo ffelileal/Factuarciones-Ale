@@ -466,6 +466,7 @@ export const desktopApiClient = {
   deleteManagedUser: (userId: string) =>
     apiRequest<{
       deleted: true;
+      archived: boolean;
       deletedTenantCount: number;
       deletedRowCount: number;
     }>(

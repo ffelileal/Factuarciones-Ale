@@ -795,19 +795,21 @@ export function App() {
       const deletedUserName = userDeletionFlow.user.full_name;
       setUserDeletionFlow(null);
       setManagedUserNotice(
-        `Se eliminó permanentemente la cuenta de ${deletedUserName} y ${result.deletedRowCount} registros de sus tenants privados.`,
+        result.archived
+          ? `Se quitó la cuenta de ${deletedUserName} del listado, se revocó su acceso y se conservó su historial protegido.`
+          : `Se eliminó permanentemente la cuenta de ${deletedUserName} y ${result.deletedRowCount} registros de sus tenants privados.`,
       );
       try {
         await loadWorkspaceData();
       } catch (cause) {
         setError(
           cause instanceof Error
-            ? `La cuenta se eliminó, pero no se pudo refrescar la lista: ${cause.message}`
-            : 'La cuenta se eliminó, pero no se pudo refrescar la lista.',
+            ? `La cuenta se quitó, pero no se pudo refrescar la lista: ${cause.message}`
+            : 'La cuenta se quitó, pero no se pudo refrescar la lista.',
         );
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo eliminar permanentemente la cuenta.');
+      setError(cause instanceof Error ? cause.message : 'No se pudo eliminar la cuenta.');
     } finally {
       setDeletingManagedUser(false);
     }
@@ -2335,20 +2337,23 @@ export function App() {
                                 <button
                                   type="button"
                                   className="btn btn-secondary btn-xs"
+                                  title="Editar datos"
                                   onClick={() => openManagedUserEditor(managedUser)}
                                 >
-                                  Editar datos
+                                  Editar
                                 </button>
                                 <button
                                   type="button"
                                   className="btn btn-secondary btn-xs"
+                                  title="Restablecer contraseña"
                                   onClick={() => handleResetGlobalUserPassword(managedUser)}
                                 >
-                                  Restablecer contraseña
+                                  Restablecer clave
                                 </button>
                                 <button
                                   type="button"
                                   className="btn btn-secondary btn-xs"
+                                  title={managedUser.status === 'ACTIVE' ? 'Desactivar usuario' : 'Activar usuario'}
                                   onClick={() => handleGlobalUserStatus(managedUser)}
                                 >
                                   {managedUser.status === 'ACTIVE' ? 'Desactivar' : 'Activar'}
@@ -2356,6 +2361,7 @@ export function App() {
                                 <button
                                   type="button"
                                   className="btn btn-danger btn-xs"
+                                  title="Eliminar usuario"
                                   onClick={() => beginManagedUserDeletion(managedUser)}
                                 >
                                   Eliminar
@@ -2365,9 +2371,10 @@ export function App() {
                             <button
                               type="button"
                               className="btn btn-primary btn-xs managed-user-action-download"
+                              title="Descargar copia Excel"
                               onClick={() => handleDownloadGlobalUserBackup(managedUser)}
                             >
-                              Descargar Excel
+                              Excel
                             </button>
                           </div>
                         </td>
@@ -2596,7 +2603,7 @@ export function App() {
           <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="delete-managed-user-title">
             <div className="modal-header">
               <h3 id="delete-managed-user-title">
-                {userDeletionFlow.step === 'download' ? 'Antes de eliminar la cuenta' : 'Confirmar eliminación permanente'}
+                {userDeletionFlow.step === 'download' ? 'Antes de eliminar la cuenta' : 'Confirmar eliminación de cuenta'}
               </h3>
               <button
                 type="button"
@@ -2622,20 +2629,20 @@ export function App() {
                     <strong>{userDeletionFlow.user.full_name}</strong> antes de continuar?
                   </p>
                   <p className="text-muted">
-                    La eliminación permanente solo se realizará si la cuenta no comparte tenants con otros usuarios y no tiene registros inmutables de auditoría, nómina o documentos. Si no cumple esas condiciones, el servidor rechazará la operación sin borrar datos.
+                    Si tiene tenants compartidos o historial contable/documental protegido, la cuenta se ocultará, se revocará su acceso y se conservarán esos registros.
                   </p>
                 </>
               ) : (
                 <>
                   <p>
-                    Vas a eliminar permanentemente la cuenta de{' '}
-                    <strong>{userDeletionFlow.user.full_name}</strong> y los datos de sus tenants privados.
+                    Vas a quitar del listado la cuenta de{' '}
+                    <strong>{userDeletionFlow.user.full_name}</strong> y revocar su acceso.
                   </p>
                   <p className="text-muted">
                     {userDeletionFlow.backupDownloaded
                       ? 'Se descargó una copia Excel antes de continuar.'
                       : 'Elegiste continuar sin descargar una copia Excel.'}
-                    {' '}No se borrarán tenants compartidos ni registros de auditoría, nómina o documentos inmutables; si existen, la operación se bloqueará sin realizar cambios.
+                    {' '}Si es seguro, se eliminará permanentemente junto con los datos de sus tenants privados. Si hay historial protegido o tenants compartidos, se conservará esa información y se anonimizará la cuenta. Los eventos históricos de auditoría no se modifican.
                   </p>
                 </>
               )}

@@ -106,10 +106,11 @@ export class GlobalAdminService {
       const result = await client.query<GlobalUserRecord>(
         `SELECT id, username, full_name, email, status, created_at, last_login_at
            FROM public.users
-          WHERE $1 = ''
+          WHERE deleted_at IS NULL
+            AND ($1 = ''
              OR username ILIKE '%' || $1 || '%'
              OR full_name ILIKE '%' || $1 || '%'
-             OR email ILIKE '%' || $1 || '%'
+             OR email ILIKE '%' || $1 || '%')
           ORDER BY created_at DESC, id`,
         [search.trim()],
       );
@@ -205,7 +206,7 @@ export class GlobalAdminService {
                 full_name = TRIM($3),
                 email = LOWER(TRIM($2)) || '@local.ar',
                 updated_at = now()
-          WHERE id = $1
+          WHERE id = $1 AND deleted_at IS NULL
           RETURNING id, username, full_name, email`,
         [userId, input.username, input.fullName],
       );
@@ -232,7 +233,7 @@ export class GlobalAdminService {
     actor: ActivatedSessionContext,
     userId: string,
     request: { ipAddress: string; userAgent: string | null },
-  ): Promise<{ deleted: true; deletedTenantCount: number; deletedRowCount: number }> {
+  ): Promise<{ deleted: true; archived: boolean; deletedTenantCount: number; deletedRowCount: number }> {
     assertGlobalAdmin(actor);
     if (userId === actor.userId) {
       throw new AuthenticationError('No podés eliminar tu propia cuenta administradora.', 400);
@@ -241,12 +242,12 @@ export class GlobalAdminService {
     const client = await adminPool.connect();
     try {
       await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
-      const userResult = await client.query<{ id: string; username: string }>(
-        'SELECT id, username FROM public.users WHERE id = $1 FOR UPDATE',
+      const userResult = await client.query<{ id: string; username: string; deleted_at: Date | null }>(
+        'SELECT id, username, deleted_at FROM public.users WHERE id = $1 FOR UPDATE',
         [userId],
       );
       const target = userResult.rows[0];
-      if (!target) throw new AuthenticationError('No existe la cuenta solicitada.', 404);
+      if (!target || target.deleted_at) throw new AuthenticationError('No existe la cuenta solicitada.', 404);
 
       const tenantsResult = await client.query<{ id: string }>(
         `SELECT tenant_id AS id
@@ -552,6 +553,7 @@ export class GlobalAdminService {
       await client.query('COMMIT');
       return {
         deleted: true,
+        archived: false,
         deletedTenantCount: tenantIds.length,
         deletedRowCount,
       };
@@ -563,21 +565,82 @@ export class GlobalAdminService {
           409,
         );
       }
-      if (error instanceof pg.DatabaseError && error.message.includes('IMMUTABILITY_VIOLATION')) {
-        throw new AuthenticationError(
-          'No se puede eliminar físicamente esta cuenta porque tiene información histórica inmutable. No se eliminó ningún dato.',
-          409,
-        );
-      }
-      if (error instanceof pg.DatabaseError && error.code === '23503') {
-        throw new AuthenticationError(
-          'No se puede eliminar físicamente esta cuenta porque existen relaciones que no pueden borrarse de forma segura. No se eliminó ningún dato.',
-          409,
-        );
+      const mustArchive =
+        (error instanceof AuthenticationError && error.statusCode === 409) ||
+        (error instanceof pg.DatabaseError &&
+          (error.code === '23503' || error.message.includes('IMMUTABILITY_VIOLATION')));
+      if (mustArchive) {
+        return await this.archiveUser(client, actor, userId, request);
       }
       throw error;
     } finally {
       client.release();
+    }
+  }
+
+  private async archiveUser(
+    client: pg.PoolClient,
+    actor: ActivatedSessionContext,
+    userId: string,
+    request: { ipAddress: string; userAgent: string | null },
+  ): Promise<{ deleted: true; archived: true; deletedTenantCount: 0; deletedRowCount: 0 }> {
+    try {
+      await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+      const target = await client.query<{ id: string; deleted_at: Date | null }>(
+        'SELECT id, deleted_at FROM public.users WHERE id = $1 FOR UPDATE',
+        [userId],
+      );
+      if (!target.rows[0] || target.rows[0].deleted_at) {
+        throw new AuthenticationError('No existe la cuenta solicitada.', 404);
+      }
+
+      const suffix = userId.replace(/-/g, '');
+      await client.query(
+        `UPDATE public.users
+            SET username = $2,
+                email = $3,
+                full_name = 'Cuenta eliminada',
+                password_hash = $4,
+                status = 'SUSPENDED',
+                failed_login_attempts = 0,
+                locked_until = NULL,
+                deleted_at = now(),
+                updated_at = now()
+          WHERE id = $1`,
+        [
+          userId,
+          `deleted_${suffix}`,
+          `deleted+${userId}@deleted.invalid`,
+          hashPassword(crypto.randomBytes(32).toString('hex')),
+        ],
+      );
+      await client.query(
+        `UPDATE public.sessions
+            SET revoked_at = COALESCE(revoked_at, now()),
+                revoked_reason = 'GLOBAL_ADMIN_ACCOUNT_DELETED'
+          WHERE user_id = $1 AND revoked_at IS NULL`,
+        [userId],
+      );
+      await client.query(
+        `UPDATE public.tenant_memberships
+            SET status = 'REVOKED', is_default = false, updated_at = now()
+          WHERE user_id = $1 AND status <> 'REVOKED'`,
+        [userId],
+      );
+      await this.writeAudit(client, actor, userId, 'GLOBAL_USER_ARCHIVE', {
+        accountAnonymized: true,
+        protectedRecordsPreserved: true,
+      }, request);
+      await client.query('COMMIT');
+      return {
+        deleted: true,
+        archived: true,
+        deletedTenantCount: 0,
+        deletedRowCount: 0,
+      };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
     }
   }
 
@@ -599,6 +662,7 @@ export class GlobalAdminService {
         `UPDATE public.users
             SET status = $2, failed_login_attempts = 0, locked_until = NULL, updated_at = now()
           WHERE id = $1
+            AND deleted_at IS NULL
           RETURNING id, status`,
         [userId, status],
       );
@@ -643,6 +707,7 @@ export class GlobalAdminService {
             SET password_hash = $2, must_change_password = true,
                 failed_login_attempts = 0, locked_until = NULL, updated_at = now()
           WHERE id = $1
+            AND deleted_at IS NULL
           RETURNING id`,
         [userId, hashPassword(temporaryPassword)],
       );
@@ -678,6 +743,10 @@ export class GlobalAdminService {
            FROM public.tenant_memberships tm
            JOIN public.roles r ON r.id = tm.role_id
           WHERE tm.user_id = $1 AND tm.status = 'PENDING' AND r.code = 'ADMIN'
+            AND EXISTS (
+              SELECT 1 FROM public.users u
+               WHERE u.id = tm.user_id AND u.deleted_at IS NULL
+            )
           ORDER BY tm.created_at
           LIMIT 1`,
         [userId],
@@ -689,7 +758,9 @@ export class GlobalAdminService {
         [pending.id],
       );
       await client.query(
-        `UPDATE public.users SET status = 'ACTIVE', updated_at = now() WHERE id = $1`,
+        `UPDATE public.users
+            SET status = 'ACTIVE', updated_at = now()
+          WHERE id = $1 AND deleted_at IS NULL`,
         [userId],
       );
       await client.query(
@@ -723,7 +794,7 @@ export class GlobalAdminService {
     try {
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
       const user = await client.query<{ id: string; username: string; full_name: string }>(
-        'SELECT id, username, full_name FROM public.users WHERE id = $1',
+        'SELECT id, username, full_name FROM public.users WHERE id = $1 AND deleted_at IS NULL',
         [userId],
       );
       const target = user.rows[0];

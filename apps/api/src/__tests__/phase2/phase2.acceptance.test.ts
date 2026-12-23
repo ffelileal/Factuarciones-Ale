@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tenantPool, adminPool } from '../../db/pool.js';
 import { buildServer } from '../../server.js';
 import { SEED_IDS } from '@ar-payroll/contracts';
+import { globalAdminService } from '../../services/global-admin.service.js';
 import {
   createEncryptedFullBackup,
   restoreAndVerifyBackup,
@@ -21,6 +23,130 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
 
   afterAll(async () => {
     await app.close();
+  });
+
+  describe('Baja lógica de cuentas con historial protegido', () => {
+    it('oculta y suspende la cuenta sin alterar la auditoría ni los tenants protegidos', async () => {
+      const userId = 'fa000000-0000-4000-8000-000000000022';
+      const tenantId = 'fa000000-0000-4000-8000-000000000023';
+      const username = 'archive_test_user';
+      const email = `${username}@local.ar`;
+      const previousMasterEmail = process.env.MASTER_EMAIL;
+      const adminEmail = 'global-admin-test@local.test';
+      const actor = {
+        sessionId: 'global-admin-test-session',
+        userId: SEED_IDS.USER_A,
+        userEmail: adminEmail,
+        userFullName: 'Administrador de prueba',
+        activeTenantId: null,
+        tenantName: null,
+        tenantSlug: null,
+        membershipId: null,
+        roleCode: null,
+      };
+      const request = { ipAddress: '127.0.0.1', userAgent: 'vitest' };
+      process.env.MASTER_EMAIL = adminEmail;
+
+      try {
+        await adminPool.query(
+          `INSERT INTO public.users (id, email, username, full_name, password_hash, status)
+           VALUES ($1, $2, $3, 'Usuario de prueba', 'test-hash', 'ACTIVE')
+           ON CONFLICT (id) DO UPDATE
+             SET email = EXCLUDED.email, username = EXCLUDED.username,
+                 full_name = EXCLUDED.full_name, password_hash = EXCLUDED.password_hash,
+                 status = 'ACTIVE', deleted_at = NULL`,
+          [userId, email, username],
+        );
+        await adminPool.query(
+          `INSERT INTO public.tenants (id, name, slug)
+           VALUES ($1, 'Tenant de prueba archivado', 'archive-test-user')
+           ON CONFLICT (id) DO UPDATE SET status = 'ACTIVE'`,
+          [tenantId],
+        );
+        const ownerRole = await adminPool.query<{ id: string }>(
+          `SELECT id FROM public.roles WHERE code = 'OWNER'`,
+        );
+        const ownerRoleId = ownerRole.rows[0]?.id;
+        if (!ownerRoleId) throw new Error('No se encontró el rol OWNER para la prueba.');
+        await adminPool.query(
+          `INSERT INTO public.tenant_memberships (tenant_id, user_id, role_id, status, is_default)
+           VALUES ($1, $2, $3, 'ACTIVE', true)
+           ON CONFLICT (tenant_id, user_id) DO UPDATE
+             SET role_id = EXCLUDED.role_id, status = 'ACTIVE', is_default = true`,
+          [tenantId, userId, ownerRoleId],
+        );
+        await adminPool.query(
+          `INSERT INTO public.audit_logs (tenant_id, user_id, action, module, target_table, outcome)
+           SELECT $1, $2, 'TEST_ARCHIVE_PROTECTED', 'SECURITY', 'users', 'SUCCESS'
+            WHERE NOT EXISTS (
+              SELECT 1 FROM public.audit_logs
+               WHERE tenant_id = $1 AND action = 'TEST_ARCHIVE_PROTECTED'
+            )`,
+          [tenantId, userId],
+        );
+        const tokenHash = crypto.randomBytes(32).toString('hex');
+        await adminPool.query(
+          `INSERT INTO public.sessions (user_id, token_hash, expires_at)
+           VALUES ($1, $2, now() + interval '1 day')`,
+          [userId, tokenHash],
+        );
+
+        const deletion = await globalAdminService.deleteUser(actor, userId, request);
+        expect(deletion).toEqual({
+          deleted: true,
+          archived: true,
+          deletedTenantCount: 0,
+          deletedRowCount: 0,
+        });
+
+        const account = await adminPool.query<{
+          username: string;
+          email: string;
+          full_name: string;
+          status: string;
+          deleted_at: Date | null;
+        }>(
+          `SELECT username, email, full_name, status, deleted_at
+             FROM public.users WHERE id = $1`,
+          [userId],
+        );
+        expect(account.rows[0]).toMatchObject({
+          username: `deleted_${userId.replace(/-/g, '')}`,
+          email: `deleted+${userId}@deleted.invalid`,
+          full_name: 'Cuenta eliminada',
+          status: 'SUSPENDED',
+        });
+        expect(account.rows[0].deleted_at).not.toBeNull();
+
+        const retained = await adminPool.query<{
+          audit_count: string;
+          tenant_exists: boolean;
+          membership_status: string;
+          session_revoked: boolean;
+        }>(
+          `SELECT
+             (SELECT count(*)::text FROM public.audit_logs WHERE tenant_id = $1) AS audit_count,
+             EXISTS (SELECT 1 FROM public.tenants WHERE id = $1) AS tenant_exists,
+             (SELECT status FROM public.tenant_memberships
+               WHERE tenant_id = $1 AND user_id = $2) AS membership_status,
+             EXISTS (SELECT 1 FROM public.sessions
+               WHERE user_id = $2 AND token_hash = $3 AND revoked_at IS NOT NULL) AS session_revoked`,
+          [tenantId, userId, tokenHash],
+        );
+        expect(Number(retained.rows[0].audit_count)).toBeGreaterThan(0);
+        expect(retained.rows[0]).toMatchObject({
+          tenant_exists: true,
+          membership_status: 'REVOKED',
+          session_revoked: true,
+        });
+
+        const visibleUsers = await globalAdminService.listUsers(actor, '', request);
+        expect(visibleUsers.some((user) => user.id === userId)).toBe(false);
+      } finally {
+        if (previousMasterEmail === undefined) delete process.env.MASTER_EMAIL;
+        else process.env.MASTER_EMAIL = previousMasterEmail;
+      }
+    });
   });
 
   // =========================================================================
