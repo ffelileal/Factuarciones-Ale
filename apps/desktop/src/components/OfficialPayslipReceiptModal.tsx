@@ -1,5 +1,7 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { CompanyPayrollWorkspaceDto } from '../lib/apiClient.js';
+import { useModalA11y } from './useModalA11y.js';
+import { ModalPortal } from './ModalPortal.js';
 
 type PayslipDetail = CompanyPayrollWorkspaceDto['payslips'][0];
 
@@ -91,6 +93,46 @@ export const OfficialPayslipReceiptModal: React.FC<Props> = ({
   onClose,
 }) => {
   const sheetRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [fitScale, setFitScale] = useState(1);
+  const [zoomMode, setZoomMode] = useState<'FIT' | 'CUSTOM'>('FIT');
+  const [customZoom, setCustomZoom] = useState(1);
+  const [paperHeight, setPaperHeight] = useState(740);
+
+  useModalA11y(true, onClose);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const sheet = sheetRef.current;
+    if (!viewport || !sheet) return;
+
+    const updateMetrics = () => {
+      const style = window.getComputedStyle(viewport);
+      const padX = parseFloat(style.paddingLeft || '0') + parseFloat(style.paddingRight || '0');
+      const availableWidth = Math.max(240, viewport.clientWidth - padX - 4);
+      const computedFit = Math.min(1, availableWidth / 1120);
+      setFitScale(Number(computedFit.toFixed(3)));
+      setPaperHeight(sheet.offsetHeight || 740);
+    };
+
+    updateMetrics();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateMetrics);
+      observer.observe(viewport);
+      observer.observe(sheet);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', updateMetrics);
+    return () => window.removeEventListener('resize', updateMetrics);
+  }, []);
+
+  // En móvil (fitScale < 0.45), arrancamos en 0.55 para mantener legibilidad con scroll suave.
+  const activeZoom = zoomMode === 'FIT' ? Math.max(fitScale, 0.52) : customZoom;
+  const adjustZoom = (delta: number) => {
+    const next = Math.min(1.5, Math.max(0.35, Number((activeZoom + delta).toFixed(2))));
+    setZoomMode('CUSTOM');
+    setCustomZoom(next);
+  };
 
   // Cálculos desglosados exactamente como la plantilla de referencia
   const basicItem = payslip.items.find((i) => i.conceptCode === '0100');
@@ -1045,10 +1087,13 @@ export const OfficialPayslipReceiptModal: React.FC<Props> = ({
   }
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="modal-window"
-        style={{ width: '96vw', maxWidth: '1420px' }}
+        className="modal-window modal-pdf"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="payslip-receipt-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
@@ -1057,69 +1102,112 @@ export const OfficialPayslipReceiptModal: React.FC<Props> = ({
               FORMATO OFICIAL DOBLE EJEMPLAR · LEY 20.744 ·{' '}
               {payslip.isImmutable ? '🔒 SELLADO INMUTABLE' : 'BORRADOR'}
             </span>
-            <h3>
+            <h3 id="payslip-receipt-modal-title">
               Recibo de Haberes — {payslip.lastName}, {payslip.firstName} (
               {payslip.periodCode})
             </h3>
           </div>
-          <div className="btn-row">
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={handlePrintOrSavePdf}
-            >
-              📄 Generar / Guardar PDF Oficial (A4 Horizontal)
-            </button>
-            <button className="btn-close" onClick={onClose}>
-              ✕
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn-close"
+            aria-label="Cerrar"
+            onClick={onClose}
+          >
+            ✕
+          </button>
         </div>
 
-        <div
-          className="modal-body"
-          style={{
-            background: '#e2e8f0',
-            padding: '1rem',
-            overflowX: 'auto',
-          }}
-        >
-          {/* Contenedor A4 Landscape con ambos ejemplares lado a lado */}
+        <div className="receipt-toolbar">
+          <div className="receipt-zoom-controls" aria-label="Controles de zoom">
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs"
+              onClick={() => adjustZoom(-0.1)}
+              disabled={activeZoom <= 0.35}
+              aria-label="Alejar recibo"
+            >
+              −
+            </button>
+            <span className="receipt-zoom-value mono">
+              {Math.round(activeZoom * 100)}%
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs"
+              onClick={() => adjustZoom(0.1)}
+              disabled={activeZoom >= 1.5}
+              aria-label="Acercar recibo"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className={`btn btn-xs ${zoomMode === 'FIT' ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setZoomMode('FIT')}
+            >
+              Ajustar ({Math.round(fitScale * 100)}%)
+            </button>
+            <button
+              type="button"
+              className={`btn btn-xs ${zoomMode === 'CUSTOM' && customZoom === 1 ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => {
+                setZoomMode('CUSTOM');
+                setCustomZoom(1);
+              }}
+            >
+              100%
+            </button>
+          </div>
+          <span className="text-muted" style={{ fontSize: '12px' }}>
+            Vista A4 horizontal (Original y Duplicado)
+          </span>
+        </div>
+
+        <div className="receipt-viewport" ref={viewportRef}>
           <div
-            ref={sheetRef}
+            className="receipt-sheet-stage"
             style={{
-              display: 'flex',
-              gap: '14px',
-              background: '#ffffff',
-              padding: '10px',
-              minWidth: '1120px',
-              boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+              width: `${Math.round(1120 * activeZoom)}px`,
+              height: `${Math.round(paperHeight * activeZoom)}px`,
             }}
           >
-            {renderSingleReceiptCopy('ORIGINAL')}
-            {renderSingleReceiptCopy('DUPLICADO')}
+            {/* Contenedor A4 Landscape con ambos ejemplares lado a lado */}
+            <div
+              ref={sheetRef}
+              className="receipt-sheet-paper"
+              style={{
+                transform: `scale(${activeZoom})`,
+              }}
+            >
+              {renderSingleReceiptCopy('ORIGINAL')}
+              {renderSingleReceiptCopy('DUPLICADO')}
+            </div>
           </div>
         </div>
 
         <div className="modal-footer">
-          <span className="mono text-muted" style={{ fontSize: '0.75rem' }}>
+          <span className="mono text-muted" style={{ fontSize: '0.75rem', overflowWrap: 'anywhere' }}>
             SHA-256 Inmutable: {payslip.sha256Hash}
           </span>
           <div className="btn-row">
             <button
+              type="button"
               className="btn btn-secondary"
               onClick={onClose}
             >
               Cerrar
             </button>
             <button
+              type="button"
               className="btn btn-primary"
               onClick={handlePrintOrSavePdf}
             >
-              🖨️ Imprimir / Guardar como PDF
+              🖨️ Imprimir / Guardar PDF
             </button>
           </div>
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

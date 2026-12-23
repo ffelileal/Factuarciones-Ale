@@ -4,6 +4,8 @@ import {
   desktopApiClient,
   type CategoryCatalogItemDto,
 } from '../lib/apiClient.js';
+import { useModalA11y } from './useModalA11y.js';
+import { ModalPortal } from './ModalPortal.js';
 
 const STATUS_LABELS: Record<string, string> = {
   ACTIVE: 'Activo',
@@ -119,6 +121,7 @@ export function EmployeesSpreadsheetGrid({
 
   // New employee modal state
   const [showNewModal, setShowNewModal] = useState(false);
+  useModalA11y(showNewModal, () => setShowNewModal(false), savingCell);
   const [newEmp, setNewEmp] = useState({
     legajo: '',
     lastName: '',
@@ -582,7 +585,7 @@ export function EmployeesSpreadsheetGrid({
                   />
                 </th>
               ))}
-              <th style={{ width: 115 }}>Ficha 360°</th>
+              <th className="sticky-action-col" style={{ width: 120 }}>Ficha</th>
             </tr>
           </thead>
           <tbody>
@@ -729,9 +732,10 @@ export function EmployeesSpreadsheetGrid({
                         </span>
                       )}
                     </td>
-                    <td>
+                    <td className="sticky-action-col">
                       <button
-                        className="btn btn-secondary btn-xs"
+                        type="button"
+                        className="btn btn-primary btn-xs"
                         onClick={() =>
                           onOpenDossier(
                             emp.id,
@@ -779,13 +783,29 @@ export function EmployeesSpreadsheetGrid({
 
       {/* New Employee Modal */}
       {showNewModal && (
-        <div className="modal-backdrop">
-          <div className="modal-card">
+        <ModalPortal>
+        <div
+          className="modal-backdrop"
+          onClick={() => {
+            if (!savingCell) setShowNewModal(false);
+          }}
+        >
+          <div
+            className="modal-card modal-lg"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-employee-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3>Nuevo Empleado — {companyName}</h3>
+              <div>
+                <span className="modal-badge">ALTA DE LEGAJO</span>
+                <h3 id="new-employee-modal-title">Nuevo Empleado — {companyName}</h3>
+              </div>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn-close"
+                aria-label="Cerrar"
                 onClick={() => setShowNewModal(false)}
                 disabled={savingCell}
               >
@@ -799,6 +819,7 @@ export function EmployeesSpreadsheetGrid({
                     {feedback.text}
                   </div>
                 )}
+                <p className="form-section-title">Datos personales e identificación</p>
                 <div className="form-grid-2">
                   <div className="form-group">
                     <label>Legajo</label>
@@ -867,6 +888,10 @@ export function EmployeesSpreadsheetGrid({
                       required
                     />
                   </div>
+                </div>
+
+                <p className="form-section-title">Datos laborales y convenio</p>
+                <div className="form-grid-2">
                   <div className="form-group">
                     <label>Categoría CCT</label>
                     <select
@@ -946,7 +971,7 @@ export function EmployeesSpreadsheetGrid({
                   </div>
                 </div>
               </div>
-              <div className="modal-footer">
+              <div className="modal-footer modal-footer--end">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -968,6 +993,7 @@ export function EmployeesSpreadsheetGrid({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

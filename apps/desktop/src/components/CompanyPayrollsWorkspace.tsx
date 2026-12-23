@@ -5,6 +5,8 @@ import {
   type CompanyPayrollWorkspaceDto,
 } from '../lib/apiClient.js';
 import { OfficialPayslipReceiptModal } from './OfficialPayslipReceiptModal.js';
+import { useModalA11y } from './useModalA11y.js';
+import { ModalPortal } from './ModalPortal.js';
 
 interface Props {
   companyId: string;
@@ -84,6 +86,8 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
   // Create Period Modal State
   const [showNewPeriodModal, setShowNewPeriodModal] = useState(false);
   const [creatingPeriod, setCreatingPeriod] = useState(false);
+
+  useModalA11y(showNewPeriodModal, () => setShowNewPeriodModal(false), creatingPeriod);
   const [newPeriodYear, setNewPeriodYear] = useState(2026);
   const [newPeriodMonth, setNewPeriodMonth] = useState(10);
   const [newPeriodModality, setNewPeriodModality] = useState<
@@ -612,7 +616,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
 
           {/* Tabla 1: Períodos de Liquidación */}
           <h4 style={{ marginBottom: '0.4rem' }}>
-            1. Períodos de Liquidación (`payroll_periods`)
+            1. Períodos de Liquidación
           </h4>
           <div
             className="spreadsheet-container"
@@ -628,7 +632,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
                   <th>Devengamiento Hasta</th>
                   <th>Fecha de Pago</th>
                   <th>Estado</th>
-                  <th>Acciones</th>
+                  <th className="sticky-action-col">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -672,7 +676,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
                           {per.periodStatus}
                         </span>
                       </td>
-                      <td>
+                      <td className="sticky-action-col">
                         <div className="btn-row">
                           <button
                             className="btn btn-secondary btn-xs"
@@ -704,7 +708,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
 
           {/* Tabla 2: Liquidaciones Calculadas / Aprobadas */}
           <h4 style={{ marginBottom: '0.4rem' }}>
-            2. Liquidaciones Calculadas e Inmutables (`payrolls`)
+            2. Liquidaciones Calculadas e Inmutables
           </h4>
           <div className="spreadsheet-container">
             <table className="spreadsheet-table">
@@ -722,7 +726,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
                   <th>Neto a Pagar ($)</th>
                   <th>Contrib. Patronales</th>
                   <th>Costo Total Empleador</th>
-                  <th>Acciones</th>
+                  <th className="sticky-action-col">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -783,7 +787,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
                       <td className="mono">
                         <strong>${fmtMoney(pay.totalEmployerCost)}</strong>
                       </td>
-                      <td>
+                      <td className="sticky-action-col">
                         <div className="btn-row">
                           <button
                             className="btn btn-secondary btn-xs"
@@ -879,7 +883,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
                   <th>Retenciones</th>
                   <th>Neto a Cobrar ($)</th>
                   <th>Estado</th>
-                  <th>Detalle</th>
+                  <th className="sticky-action-col">Detalle</th>
                 </tr>
               </thead>
               <tbody>
@@ -935,7 +939,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
                           {ps.isImmutable ? '🔒 INMUTABLE' : ps.status}
                         </span>
                       </td>
-                      <td>
+                      <td className="sticky-action-col">
                         <button
                           className="btn btn-primary btn-xs"
                           onClick={() => setSelectedPayslipId(ps.id)}
@@ -1100,6 +1104,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
           MODAL: ABRIR NUEVO PERÍODO DE LIQUIDACIÓN
          ===================================================================== */}
       {showNewPeriodModal && (
+        <ModalPortal>
         <div
           className="modal-backdrop"
           onClick={() => {
@@ -1190,6 +1195,7 @@ export const CompanyPayrollsWorkspace: React.FC<Props> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {activePayslipDetail && (

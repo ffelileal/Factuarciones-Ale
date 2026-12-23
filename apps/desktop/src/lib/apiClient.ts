@@ -753,6 +753,60 @@ export const desktopApiClient = {
       body: JSON.stringify({ payrollIds }),
     }),
 
+  getArcaConceptsWorkspace: (companyId: string) =>
+    apiRequest<{
+      company: { id: string; cuit: string; legalName: string };
+      lastImport: { fileName: string; importedAt: string } | null;
+      contributorConcepts: Array<{
+        id: string;
+        contributorCuit: string;
+        employerConceptCode: string;
+        employerDescription: string;
+        arcaOfficialCode: string;
+        arcaDescription: string;
+        isRepeatable: boolean;
+        isEnabled: boolean;
+        flags: Record<string, boolean>;
+      }>;
+      internalConcepts: Array<{
+        id: string;
+        code: string;
+        name: string;
+        nature: 'REMUNERATIVE' | 'NON_REMUNERATIVE' | 'EMPLOYEE_DEDUCTION';
+        isActive: boolean;
+        usedInCompany: boolean;
+        contributorConceptId: string | null;
+        problem: string | null;
+      }>;
+    }>(`/api/v1/companies/${companyId}/arca-concepts`),
+
+  importArcaConcepts: (
+    companyId: string,
+    body: { fileName: string; contentBase64: string },
+  ) =>
+    apiRequest<{
+      fileName: string;
+      totalConcepts: number;
+      autoAssigned: string[];
+      added: string[];
+      updated: string[];
+      reenabled: string[];
+      unchanged: string[];
+      disabled: string[];
+    }>(`/api/v1/companies/${companyId}/arca-concepts/import`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  saveArcaConceptAssignments: (
+    companyId: string,
+    assignments: Array<{ conceptId: string; contributorConceptId: string | null }>,
+  ) =>
+    apiRequest<{ saved: number }>(`/api/v1/companies/${companyId}/arca-concepts/assignments`, {
+      method: 'PUT',
+      body: JSON.stringify({ assignments }),
+    }),
+
   getPayrollWorkspace: (companyId: string) =>
     apiRequest<CompanyPayrollWorkspaceDto>(
       `/api/v1/companies/${companyId}/payrolls-workspace`

@@ -4,6 +4,8 @@ import {
   type EmployeeFullDossierResponseDto,
   type CategoryCatalogItemDto,
 } from '../lib/apiClient.js';
+import { useModalA11y } from './useModalA11y.js';
+import { ModalPortal } from './ModalPortal.js';
 
 interface EmployeeDossierModalProps {
   companyId: string;
@@ -39,6 +41,8 @@ export function EmployeeDossierModal({
   );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  useModalA11y(true, onClose, saving);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -216,11 +220,18 @@ export function EmployeeDossierModal({
   };
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal-card modal-xl">
+    <ModalPortal>
+    <div className="modal-backdrop" onClick={() => { if (!saving) onClose(); }}>
+      <div
+        className="modal-card modal-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="employee-dossier-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
           <div>
-            <h3>
+            <h3 id="employee-dossier-modal-title">
               Ficha del empleado —{' '}
               {dossier
                 ? `Legajo ${dossier.profile.legajo} · ${dossier.profile.last_name}, ${dossier.profile.first_name}`
@@ -234,7 +245,13 @@ export function EmployeeDossierModal({
               </p>
             )}
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}>
+          <button
+            type="button"
+            className="btn-close"
+            aria-label="Cerrar"
+            onClick={onClose}
+            disabled={saving}
+          >
             ✕
           </button>
         </div>
@@ -984,5 +1001,6 @@ export function EmployeeDossierModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

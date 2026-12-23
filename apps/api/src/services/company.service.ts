@@ -446,6 +446,8 @@ export class CompanyService {
          UNION ALL
          SELECT 'configuraciones de conceptos ARCA'
          WHERE EXISTS (SELECT 1 FROM public.arca_concept_mappings WHERE tenant_id = $1 AND company_id = $2)
+            OR EXISTS (SELECT 1 FROM public.arca_contributor_concepts WHERE tenant_id = $1 AND company_id = $2)
+            OR EXISTS (SELECT 1 FROM public.arca_concept_assignments WHERE tenant_id = $1 AND company_id = $2)
          UNION ALL
          SELECT 'exportaciones ARCA'
          WHERE EXISTS (SELECT 1 FROM public.arca_exports WHERE tenant_id = $1 AND company_id = $2)

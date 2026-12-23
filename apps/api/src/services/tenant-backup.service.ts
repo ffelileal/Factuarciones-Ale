@@ -47,6 +47,8 @@ const BACKUP_SHEETS: BackupSheetSpec[] = [
   { table: 'payroll_deductions', sheetName: 'Deducciones', scope: 'tenant' },
   { table: 'employer_contributions', sheetName: 'Contribuciones patronales', scope: 'tenant' },
   { table: 'arca_concept_mappings', sheetName: 'Equivalencias ARCA', scope: 'tenant' },
+  { table: 'arca_contributor_concepts', sheetName: 'Conceptos ARCA contribuyente', scope: 'tenant' },
+  { table: 'arca_concept_assignments', sheetName: 'Asignaciones ARCA', scope: 'tenant' },
   { table: 'arca_exports', sheetName: 'Exportaciones ARCA', scope: 'tenant' },
   { table: 'audit_logs', sheetName: 'Auditoria', scope: 'tenant' },
 ];
@@ -83,6 +85,8 @@ const GLOBAL_USER_BACKUP_SCOPES: Record<string, GlobalUserBackupScope> = {
   payroll_deductions: 'payslip_company',
   employer_contributions: 'payslip_company',
   arca_concept_mappings: 'company',
+  arca_contributor_concepts: 'company',
+  arca_concept_assignments: 'company',
   arca_exports: 'company',
   audit_logs: 'user_audit',
 };

@@ -36,7 +36,9 @@ module.exports = async function handler(request, response) {
     for (const [name, value] of Object.entries(result.headers)) {
       if (value !== undefined) response.setHeader(name, value);
     }
-    response.end(result.body);
+    // Use the raw Buffer: result.body is UTF-8 decoded and corrupts binary
+    // payloads (ZIP, PDF, backups).
+    response.end(result.rawPayload);
   } catch (error) {
     response.statusCode = 500;
     response.setHeader('Content-Type', 'application/json');

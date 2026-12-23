@@ -98,6 +98,22 @@ function formatCuit(raw: string): string {
   return d.length === 11 ? `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}` : raw;
 }
 
+function formatCrGreeting(fullName: string): string {
+  const clean = (fullName ?? '').trim().replace(/\s+/g, ' ');
+  if (!clean) return '';
+  if (clean.includes(',')) return clean;
+  const parts = clean.split(' ');
+  if (parts.length === 1) return clean;
+  const lastName = parts[parts.length - 1];
+  const firstNames = parts.slice(0, -1).join(' ');
+  return `${lastName}, ${firstNames}`;
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  LIQUIDATOR: 'Liquidador',
+  VIEWER: 'Solo lectura',
+};
+
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   ARCA_LSD_TXT: 'Libro de Sueldos (TXT)',
   IMPORT_SOURCE_EXCEL: 'Planilla Excel',
@@ -351,11 +367,12 @@ export function App() {
   };
 
   const loadSelectedCompany = async (companyId: string) => {
+    setSelectedCompanyId(companyId);
+    setSelectedCompanyDetail((prev) => (prev?.company.id === companyId ? prev : null));
     const [detailRes, empRes] = await Promise.all([
       desktopApiClient.getCompanyDetail(companyId),
       desktopApiClient.listEmployees(companyId),
     ]);
-    setSelectedCompanyId(companyId);
     setSelectedCompanyDetail(detailRes);
     setCompanyEmployees(empRes.employees);
   };
@@ -1313,6 +1330,9 @@ export function App() {
 
   return (
     <div className={`app-layout${mobileMenuOpen ? ' mobile-menu-open' : ''}`}>
+      <a href="#main-content" className="skip-link">
+        Saltar al contenido principal
+      </a>
       {mobileMenuOpen && (
         <button
           type="button"
@@ -1367,6 +1387,11 @@ export function App() {
           <div className="user-pill">
             <strong>{user.fullName}</strong>
             <span>{user.email}</span>
+            {(isGlobalAdmin || (roleCode && ROLE_LABELS[roleCode])) && (
+              <span className="role-chip" style={{ marginTop: '0.35rem' }}>
+                {isGlobalAdmin ? 'Administrador' : ROLE_LABELS[roleCode!]}
+              </span>
+            )}
           </div>
           <button
             className="btn btn-secondary btn-sm btn-block"
@@ -1439,7 +1464,12 @@ export function App() {
           </div>
 
           <div className="topbar-greeting">
-            <strong>Hola CR. {user.fullName}</strong>
+            {(isGlobalAdmin || (roleCode && ROLE_LABELS[roleCode])) && (
+              <span className="role-chip">
+                {isGlobalAdmin ? 'Administrador' : ROLE_LABELS[roleCode!]}
+              </span>
+            )}
+            <strong>Hola Cr. {formatCrGreeting(user.fullName)}</strong>
           </div>
         </header>
 
@@ -1449,32 +1479,49 @@ export function App() {
           </div>
         )}
 
-        <main className="app-content">
+        <main id="main-content" tabIndex={-1} className="app-content">
           {/* SECTION 1: PANEL PRINCIPAL */}
           {activeSection === 'DASHBOARD' && (
             <div className="section-container">
               <div className="section-header">
                 <div>
-                  <h2>1. Panel Principal del Estudio</h2>
+                  <h2>Panel Principal</h2>
                   <p className="text-muted">
-                    Resumen privado de tus clientes y liquidaciones.
+                    {roleCode === 'VIEWER'
+                      ? 'Vista de consulta en modo solo lectura sobre empresas, recibos y documentación.'
+                      : roleCode === 'LIQUIDATOR'
+                        ? 'Accesos directos a novedades, liquidaciones, recibos y exportación ARCA LSD.'
+                        : 'Resumen operativo de tus empresas, dotación y liquidaciones.'}
                   </p>
                 </div>
                 <div className="btn-row">
+                  {roleCode !== 'VIEWER' && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setImportModalTarget('COMPANIES')}
+                    >
+                      📥 Importar archivo
+                    </button>
+                  )}
+                  {(roleCode === 'LIQUIDATOR' || roleCode === 'OWNER') && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setActiveSection('ARCA_BATCH')}
+                    >
+                      📄 Exportar ARCA LSD
+                    </button>
+                  )}
                   <button
-                    className="btn btn-secondary"
-                    onClick={() => setImportModalTarget('COMPANIES')}
-                  >
-                    📥 Importar archivo (Excel / CSV / PDF)
-                  </button>
-                  <button
+                    type="button"
                     className="btn btn-primary"
                     onClick={() => {
                       setActiveSection('COMPANIES');
                       setSelectedCompanyId(null);
                     }}
                   >
-                    Ir a Empresas y Empleados →
+                    Ir a Empresas →
                   </button>
                 </div>
               </div>
@@ -1482,9 +1529,18 @@ export function App() {
               <div className="kpi-grid">
                 <div
                   className="kpi-card clickable"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     setActiveSection('COMPANIES');
                     setSelectedCompanyId(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveSection('COMPANIES');
+                      setSelectedCompanyId(null);
+                    }
                   }}
                 >
                   <span className="kpi-label">Empresas Registradas</span>
@@ -1492,7 +1548,7 @@ export function App() {
                     {dashboardSummary?.companiesCount ?? companies.length}
                   </strong>
                   <span className="text-muted">
-                    Clic para abrir planilla de empresas
+                    Abrir padrón de empresas
                   </span>
                 </div>
                 <div className="kpi-card">
@@ -1504,20 +1560,31 @@ export function App() {
                     Total legajos: {dashboardSummary?.employeesCount ?? 0}
                   </span>
                 </div>
-                <div className="kpi-card">
+                <div
+                  className="kpi-card clickable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveSection('PAYROLLS')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveSection('PAYROLLS');
+                    }
+                  }}
+                >
                   <span className="kpi-label">Liquidaciones y Recibos</span>
                   <strong className="kpi-value">
                     {dashboardSummary?.payrollsCount ?? 0} /{' '}
                     {dashboardSummary?.payslipsCount ?? 0}
                   </strong>
                   <span className="text-muted">
-                    Liquidaciones generadas y recibos emitidos
+                    Ir a liquidaciones
                   </span>
                 </div>
               </div>
 
               <h3 style={{ marginTop: '1.25rem', marginBottom: '0.5rem' }}>
-                Acceso rápido a tus clientes
+                Acceso rápido por empresa
               </h3>
               <div className="spreadsheet-container">
                 <table className="spreadsheet-table">
@@ -1529,7 +1596,7 @@ export function App() {
                       <th>Domicilio</th>
                       <th>Empleados</th>
                       <th>Estado</th>
-                      <th>Acción Rápida</th>
+                      <th>Acciones rápidas</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1539,7 +1606,7 @@ export function App() {
                           <strong>{c.legalName}</strong>
                         </td>
                         <td>{c.tradeName ?? '—'}</td>
-                        <td className="mono">{c.cuit}</td>
+                        <td className="mono">{formatCuit(c.cuit)}</td>
                         <td>{c.arcaDomicilioExplotacion ?? '—'}</td>
                         <td className="mono">
                           <strong>{c.activeEmployeesCount ?? 0}</strong> activos
@@ -1548,23 +1615,37 @@ export function App() {
                         <td>
                           <span
                             className={`badge ${
-                              c.isActive ? 'badge-success' : 'badge-danger'
+                              c.isActive ? 'badge-success' : 'badge-neutral'
                             }`}
                           >
-                            {c.isActive ? 'ACTIVE' : 'ARCHIVED'}
+                            {c.isActive ? 'Activa' : 'Archivada'}
                           </span>
                         </td>
                         <td>
-                          <button
-                            className="btn btn-primary btn-xs"
-                            onClick={() => {
-                              setActiveSection('COMPANIES');
-                              setActiveCompanyTab('EMPLOYEES');
-                              void loadSelectedCompany(c.id);
-                            }}
-                          >
-                            Abrir planilla de empleados →
-                          </button>
+                          <div className="btn-row">
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              onClick={() => {
+                                setActiveSection('COMPANIES');
+                                setActiveCompanyTab('EMPLOYEES');
+                                void loadSelectedCompany(c.id);
+                              }}
+                            >
+                              Empleados
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-xs"
+                              onClick={() => {
+                                setActiveSection('COMPANIES');
+                                setActiveCompanyTab('LIQUIDACIONES');
+                                void loadSelectedCompany(c.id);
+                              }}
+                            >
+                              Liquidaciones →
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1579,9 +1660,9 @@ export function App() {
             <div className="section-container">
               <div className="section-header">
                 <div>
-                  <h2>2. Mis clientes</h2>
+                  <h2>Empresas</h2>
                   <p className="text-muted">
-                    Seleccione una empresa para abrir su planilla tipo Excel de empleados, convenios, novedades y liquidaciones.
+                    Seleccioná una empresa para gestionar sus empleados, convenios, novedades y liquidaciones.
                   </p>
                 </div>
                 <div className="btn-row">
@@ -1631,7 +1712,6 @@ export function App() {
                             : '▼'
                           : ''}
                       </th>
-                      <th>Nombre comercial</th>
                       <th onClick={() => toggleCompanySort('cuit')}>
                         CUIT{' '}
                         {companySortField === 'cuit'
@@ -1642,7 +1722,7 @@ export function App() {
                       </th>
                       <th>Domicilio</th>
                       <th onClick={() => toggleCompanySort('employeesCount')}>
-                        Cantidad de empleados{' '}
+                        Empleados{' '}
                         {companySortField === 'employeesCount'
                           ? companySortAsc
                             ? '▲'
@@ -1658,7 +1738,7 @@ export function App() {
                           : ''}
                       </th>
                       <th onClick={() => toggleCompanySort('updatedAt')}>
-                        Última modificación{' '}
+                        Actualizada{' '}
                         {companySortField === 'updatedAt'
                           ? companySortAsc
                             ? '▲'
@@ -1671,7 +1751,7 @@ export function App() {
                   <tbody>
                     {filteredCompanies.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="empty-state">
+                        <td colSpan={7} className="empty-state">
                           No se encontraron empresas con el filtro actual.
                         </td>
                       </tr>
@@ -1686,21 +1766,30 @@ export function App() {
                         >
                           <td>
                             <strong>{comp.legalName}</strong>
+                            {comp.tradeName && (
+                              <div className="text-muted" style={{ fontSize: '11.5px' }}>
+                                {comp.tradeName}
+                              </div>
+                            )}
                           </td>
-                          <td>{comp.tradeName ?? '—'}</td>
-                          <td className="mono">{comp.cuit}</td>
-                          <td>{comp.arcaDomicilioExplotacion ?? '—'}</td>
+                          <td className="mono">{formatCuit(comp.cuit)}</td>
+                          <td
+                            style={{ maxWidth: '220px' }}
+                            title={comp.arcaDomicilioExplotacion ?? undefined}
+                          >
+                            {comp.arcaDomicilioExplotacion ?? '—'}
+                          </td>
                           <td className="mono">
                             <strong>{comp.activeEmployeesCount ?? 0}</strong>{' '}
-                            activos ({comp.employeesCount ?? 0} total)
+                            activos ({comp.employeesCount ?? 0})
                           </td>
                           <td>
                             <span
                               className={`badge ${
-                                comp.isActive ? 'badge-success' : 'badge-danger'
+                                comp.isActive ? 'badge-success' : 'badge-neutral'
                               }`}
                             >
-                              {comp.isActive ? 'ACTIVE' : 'ARCHIVED'}
+                              {comp.isActive ? 'Activa' : 'Archivada'}
                             </span>
                           </td>
                           <td className="mono">
@@ -1709,35 +1798,41 @@ export function App() {
                           <td className="company-actions-cell">
                             <div className="company-actions">
                               <button
+                                type="button"
                                 className="btn btn-primary btn-xs"
                                 onClick={() => {
                                   setActiveCompanyTab('EMPLOYEES');
                                   void loadSelectedCompany(comp.id);
                                 }}
                               >
-                                Abrir empresa
-                              </button>
-                              <button
-                                className="btn btn-secondary btn-xs"
-                                onClick={() => openEditCompanyModal(comp)}
-                              >
-                                Editar
-                              </button>
-                              <button
-                                className="btn btn-secondary btn-xs"
-                                onClick={() =>
-                                  void handleToggleCompanyStatus(comp)
-                                }
-                              >
-                                {comp.isActive ? 'Archivar' : 'Activar'}
+                                Abrir
                               </button>
                               {roleCode !== 'VIEWER' && (
-                                <button
-                                  className="btn btn-danger btn-xs"
-                                  onClick={() => void handleDeleteCompany(comp)}
-                                >
-                                  Eliminar
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-xs"
+                                    onClick={() => openEditCompanyModal(comp)}
+                                  >
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-secondary btn-xs"
+                                    onClick={() =>
+                                      void handleToggleCompanyStatus(comp)
+                                    }
+                                  >
+                                    {comp.isActive ? 'Archivar' : 'Activar'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-danger btn-xs"
+                                    onClick={() => void handleDeleteCompany(comp)}
+                                  >
+                                    Eliminar
+                                  </button>
+                                </>
                               )}
                             </div>
                           </td>
@@ -1756,6 +1851,23 @@ export function App() {
           )}
 
           {/* SELECTED COMPANY CENTRALIZED VIEW (7 INTERNAL TABS) */}
+          {activeSection === 'COMPANIES' && selectedCompanyId && !selectedCompanyDetail && (
+            <div className="section-container">
+              <div className="loading-state-card" role="status" aria-live="polite">
+                <span className="loading-state-title">
+                  Cargando {companies.find((c) => c.id === selectedCompanyId)?.legalName ?? 'datos de la empresa'}…
+                </span>
+                <div className="loading-bar-track" aria-hidden="true">
+                  <div className="loading-bar-fill" />
+                </div>
+                <div className="loading-skeleton-grid" aria-hidden="true">
+                  <div className="loading-skeleton-line" style={{ width: '85%', margin: '0 auto' }} />
+                  <div className="loading-skeleton-line" style={{ width: '65%', margin: '0 auto' }} />
+                </div>
+              </div>
+            </div>
+          )}
+
           {activeSection === 'COMPANIES' &&
             selectedCompanyId &&
             selectedCompanyDetail && (
@@ -1785,8 +1897,8 @@ export function App() {
                           }`}
                         >
                           {selectedCompanyDetail.company.isActive
-                            ? 'ACTIVE'
-                            : 'ARCHIVED'}
+                            ? 'Activa'
+                            : 'Archivada'}
                         </span>
                         <span className="mono text-muted">
                           CUIT:{' '}
@@ -1985,9 +2097,9 @@ export function App() {
             <div className="section-container">
               <div className="section-header">
                 <div>
-                  <h2>3. Motor de Liquidaciones Versionado e Inmutable</h2>
+                  <h2>Liquidaciones</h2>
                   <p className="text-muted">
-                    Soporte para 1ra Quincena, 2da Quincena, Mensual, SAC, Vacaciones, Liquidación Final y Rectificativas con snapshot JSONB inmutable.
+                    Seleccioná una empresa para abrir períodos, cargar novedades, calcular sueldos y emitir recibos.
                   </p>
                 </div>
               </div>
@@ -2034,9 +2146,9 @@ export function App() {
             <div className="section-container">
               <div className="section-header">
                 <div>
-                  <h2>4. Recibos y Documentación Digital (`documents`)</h2>
+                  <h2>Documentación Digital</h2>
                   <p className="text-muted">
-                    Repositorio documental local con verificación criptográfica SHA-256 de archivos PDF, Excel y CSV importados.
+                    Repositorio documental con verificación criptográfica SHA-256 de archivos PDF, Excel y CSV importados.
                   </p>
                 </div>
                 <button
@@ -2100,9 +2212,9 @@ export function App() {
             <div className="section-container">
               <div className="section-header">
                 <div>
-                  <h2>5. Reportes y Resumen de Plantillas</h2>
+                  <h2>Reportes de Dotación</h2>
                   <p className="text-muted">
-                    Consolidado de dotación, costos laborales y estado de padrones por empresa.
+                    Consolidado de dotación y estado de padrones por empresa.
                   </p>
                 </div>
               </div>
@@ -2127,8 +2239,8 @@ export function App() {
                         <td className="mono">{c.activeEmployeesCount ?? 0}</td>
                         <td className="mono">{c.employeesCount ?? 0}</td>
                         <td>
-                          <span className="badge badge-success">
-                            {c.isActive ? 'ACTIVE' : 'ARCHIVED'}
+                          <span className={`badge ${c.isActive ? 'badge-success' : 'badge-neutral'}`}>
+                            {c.isActive ? 'Activa' : 'Archivada'}
                           </span>
                         </td>
                       </tr>
@@ -2278,17 +2390,17 @@ export function App() {
 
       {showManagedUserModal && (
         <div className="modal-backdrop">
-          <div className="modal-card">
+          <div className="modal-card" role="dialog" aria-modal="true">
             <div className="modal-header">
               <h3>Crear usuario</h3>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn-close"
                 onClick={closeManagedUserModal}
                 disabled={creatingManagedUser}
                 aria-label="Cerrar"
               >
-                ×
+                ✕
               </button>
             </div>
             <form onSubmit={(event) => void handleCreateManagedUser(event)}>
@@ -2404,17 +2516,17 @@ export function App() {
 
       {editingManagedUser && (
         <div className="modal-backdrop">
-          <div className="modal-card">
+          <div className="modal-card" role="dialog" aria-modal="true">
             <div className="modal-header">
               <h3>Editar usuario</h3>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn-close"
                 onClick={closeManagedUserEditor}
                 disabled={savingManagedUser}
                 aria-label="Cerrar"
               >
-                ×
+                ✕
               </button>
             </div>
             <form onSubmit={(event) => void handleUpdateManagedUser(event)}>
@@ -2602,16 +2714,16 @@ export function App() {
 
       {temporaryPassword && (
         <div className="modal-backdrop">
-          <div className="modal-card">
+          <div className="modal-card modal-sm" role="dialog" aria-modal="true">
             <div className="modal-header">
               <h3>Contraseña temporal generada</h3>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn-close"
                 onClick={() => setTemporaryPassword(null)}
                 aria-label="Cerrar"
               >
-                ×
+                ✕
               </button>
             </div>
             <div className="modal-body">
@@ -2646,12 +2758,13 @@ export function App() {
       {/* Create / Edit Company Modal */}
       {showCompanyModal && (
         <div className="modal-backdrop">
-          <div className="modal-card">
+          <div className="modal-card modal-lg" role="dialog" aria-modal="true">
             <div className="modal-header">
               <h3>{editingCompany ? 'Editar Empresa' : 'Nueva Empresa'}</h3>
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn-close"
+                aria-label="Cerrar"
                 onClick={() => setShowCompanyModal(false)}
                 disabled={savingCompany}
               >
@@ -2661,7 +2774,7 @@ export function App() {
             <form onSubmit={(e) => void handleSaveCompany(e)}>
               <div className="modal-body">
                 {error && <div className="alert-error" role="alert">{error}</div>}
-                <h4>1. Identificación Fiscal y Legal</h4>
+                <p className="form-section-title">1. Identificación Fiscal y Legal</p>
                 <div className="form-grid-2">
                   <div className="form-group">
                     <label>Razón Social</label>
@@ -2708,9 +2821,7 @@ export function App() {
                   </div>
                 </div>
 
-                <h4 style={{ marginTop: '1rem' }}>
-                  2. Domicilio de Explotación
-                </h4>
+                <p className="form-section-title">2. Domicilio de Explotación</p>
                 <div className="form-grid-2">
                   <div className="form-group">
                     <label>Calle y Número</label>
@@ -2734,7 +2845,7 @@ export function App() {
                     />
                   </div>
                 </div>
-                <h4 style={{ marginTop: '1rem' }}>3. Datos bancarios</h4>
+                <p className="form-section-title">3. Datos bancarios</p>
                 <div className="form-grid-2">
                   <div className="form-group">
                     <label htmlFor="company-cbu">CBU de la empresa</label>

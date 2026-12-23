@@ -33,6 +33,8 @@ import { importService } from './services/import.service.js';
 import * as payrollService from './services/payroll.service.js';
 import * as tenantBackupService from './services/tenant-backup.service.js';
 import * as arcaBundleService from './services/arca-bundle.service.js';
+import * as arcaConceptsService from './services/arca-concepts.service.js';
+import { ArcaLsdValidationError } from './services/arca-lsd-concepts.js';
 import { ZodError, z } from 'zod';
 
 function extractBearerToken(req: FastifyRequest): string {
@@ -81,6 +83,16 @@ export function buildServer(): FastifyInstance {
       return reply.status(error.statusCode).send({
         error: error.name,
         message: error.message,
+      });
+    }
+    if (
+      error instanceof arcaConceptsService.ArcaConceptsImportError ||
+      error instanceof ArcaLsdValidationError
+    ) {
+      return reply.status(error.statusCode).send({
+        error: error.name,
+        message: error.message,
+        issues: error.issues,
       });
     }
     if (error instanceof ZodError) {
@@ -852,6 +864,81 @@ export function buildServer(): FastifyInstance {
       );
     return reply.status(200).send(bundle.buffer);
   });
+
+  app.get<{ Params: { companyId: string } }>(
+    '/api/v1/companies/:companyId/arca-concepts',
+    async (req, reply) => {
+      const token = extractBearerToken(req);
+      const workspace = await withAuthenticatedTransaction(token, true, async (client, ctx) =>
+        arcaConceptsService.getArcaConceptsWorkspace(client, ctx, req.params.companyId),
+      );
+      return reply.status(200).send(workspace);
+    },
+  );
+
+  app.post<{ Params: { companyId: string } }>(
+    '/api/v1/companies/:companyId/arca-concepts/import',
+    async (req, reply) => {
+      const token = extractBearerToken(req);
+      const body = z
+        .object({
+          fileName: z.string().min(1).max(255),
+          contentBase64: z.string().min(1),
+        })
+        .parse(req.body);
+      const result = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
+        if (ctx.roleCode === 'VIEWER') {
+          throw new AuthenticationError(
+            'El rol VIEWER no tiene permisos para importar conceptos ARCA.',
+            403,
+          );
+        }
+        return arcaConceptsService.importArcaContributorConcepts(
+          client,
+          ctx,
+          req.params.companyId,
+          body,
+          { ip: req.ip, userAgent: req.headers['user-agent'] ?? null },
+        );
+      });
+      return reply.status(200).send(result);
+    },
+  );
+
+  app.put<{ Params: { companyId: string } }>(
+    '/api/v1/companies/:companyId/arca-concepts/assignments',
+    async (req, reply) => {
+      const token = extractBearerToken(req);
+      const body = z
+        .object({
+          assignments: z
+            .array(
+              z.object({
+                conceptId: z.string().uuid(),
+                contributorConceptId: z.string().uuid().nullable(),
+              }),
+            )
+            .min(1),
+        })
+        .parse(req.body);
+      const result = await withAuthenticatedTransaction(token, true, async (client, ctx) => {
+        if (ctx.roleCode === 'VIEWER') {
+          throw new AuthenticationError(
+            'El rol VIEWER no tiene permisos para configurar conceptos ARCA.',
+            403,
+          );
+        }
+        return arcaConceptsService.setArcaConceptAssignments(
+          client,
+          ctx,
+          req.params.companyId,
+          body.assignments,
+          { ip: req.ip, userAgent: req.headers['user-agent'] ?? null },
+        );
+      });
+      return reply.status(200).send(result);
+    },
+  );
 
   // 10. Períodos, Novedades, Liquidaciones, Recibos e Inmutabilidad / LSD ARCA
   app.get<{ Params: { companyId: string } }>(

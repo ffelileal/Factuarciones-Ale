@@ -5,6 +5,8 @@ import {
   type StagingBatchDetailResponseDto,
   type ConfirmImportReportDto,
 } from '../lib/apiClient.js';
+import { useModalA11y } from './useModalA11y.js';
+import { ModalPortal } from './ModalPortal.js';
 
 interface ImportWizardModalProps {
   defaultTargetEntity: 'EMPLOYEES' | 'COMPANIES';
@@ -153,12 +155,21 @@ export function ImportWizardModal({
     }
   };
 
+  useModalA11y(true, onClose);
+
   return (
-    <div className="modal-backdrop">
-      <div className="modal-card modal-xl">
+    <ModalPortal>
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card modal-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-wizard-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
           <div>
-            <h3>
+            <h3 id="import-wizard-modal-title">
               Importar archivo
               {companyName ? ` — ${companyName}` : ''}
             </h3>
@@ -166,7 +177,12 @@ export function ImportWizardModal({
               Excel, CSV o PDF. Nada se guarda hasta que confirmes.
             </p>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}>
+          <button
+            type="button"
+            className="btn-close"
+            aria-label="Cerrar"
+            onClick={onClose}
+          >
             ✕
           </button>
         </div>
@@ -892,5 +908,6 @@ export function ImportWizardModal({
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

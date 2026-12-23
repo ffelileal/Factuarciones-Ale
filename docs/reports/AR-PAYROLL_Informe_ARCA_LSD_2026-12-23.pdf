@@ -1,0 +1,159 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 6919 >>
+stream
+BT /F2 16 Tf 0.07 0.22 0.45 rg 48 790 Td (AR-PAYROLL - Informe Tecnico ARCA Libro de Sueldos Digital) Tj ET
+BT /F1 9.5 Tf 0.35 0.35 0.35 rg 48 768 Td (Auditoria, correccion de codigos/CUIT, validaciones y pruebas | 23/12/2026) Tj ET
+0.75 0.8 0.88 RG 0.8 w 48 756 m 547 756 l S
+BT /F2 11.5 Tf 0.07 0.22 0.45 rg 48 734 Td (1. Problemas encontrados) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 718 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 718 Td (Registros 03 con codigos internos de AR-PAYROLL \(0100, 0400, 0410, 0420, 0430, 0440\) en) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 705 Td (lugar de los codigos del contribuyente declarados en ARCA \(101, 200, 201, 202, 203,) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 692 Td (204\).) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 679 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 679 Td (Conflicto de CUIT en LSD_ARCA_20175306383_202612_L1_2.txt: el registro 01 y el nombre de) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 666 Td (archivo informaban 20175306383 mientras la tabla de conceptos pertenece al CUIT) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 653 Td (30698448411, sin validacion que impidiera exportar.) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 640 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 640 Td (Registro 04 calculaba bases imponibles 1 a 9 de forma fija asumiendo que todo concepto) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 627 Td (remunerativo tributa a todos los subsistemas y solo diferencio la base 9 con el bruto) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 614 Td (total \(ignorando las 15 marcas del concepto\).) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 601 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 601 Td (Falta de importacion y persistencia del archivo Conceptos_Contribuyente_<CUIT>_*.txt y) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 588 Td (su asociacion por empresa.) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 575 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 575 Td (Error adicional corregido en api/index.js: el adaptador de Vercel devolvia result.body) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 562 Td (\(UTF-8\) en lugar de result.rawPayload \(Buffer\), corrompiendo las descargas ZIP.) Tj ET
+BT /F2 11.5 Tf 0.07 0.22 0.45 rg 48 543 Td (2. Causa de los errores de importacion en ARCA) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 527 Td (generateArcaLibroSueldosExport\(\) leia pi.concept_code y pd.concept_code directamente desde) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 514 Td (payroll_items y payroll_deductions \(codigos internos del catalogo UOM\) sin consultar ninguna) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 501 Td (tabla de equivalencias por empresa, y nunca verificaba si los codigos existian, estaban) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 488 Td (habilitados o pertenecian al mismo CUIT del registro 01.) Tj ET
+BT /F2 11.5 Tf 0.07 0.22 0.45 rg 48 466 Td (3. Archivos y modulos modificados o creados) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 450 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 450 Td (prisma/migrations/0021_arca_contributor_concepts/migration.sql y rollback.sql: tablas) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 437 Td (arca_contributor_concepts y arca_concept_assignments con RLS, aislamiento por) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 424 Td (tenant+empresa y triggers de integridad.) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 411 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 411 Td (apps/api/src/services/arca-concepts-file.ts: parser estricto del TXT delimitado por ";") Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 398 Td (\(20 columnas, deteccion de duplicados, validacion de CUIT y conservacion de ceros\).) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 385 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 385 Td (apps/api/src/services/arca-lsd-concepts.ts: validacion previa obligatoria) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 372 Td (\(CUIT_MISMATCH, CONCEPT_WITHOUT_ARCA_MAPPING, CONCEPT_DISABLED,) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 359 Td (DUPLICATE_NON_REPEATABLE, INCOMPATIBLE_NATURE, INCONSISTENT_FLAGS, TOTALS_MISMATCH\) y) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 346 Td (calculo de bases imponibles 1..9 desde las 15 marcas.) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 333 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 333 Td (apps/api/src/services/arca-concepts.service.ts: importacion idempotente por empresa,) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 320 Td (marcado de conceptos deshabilitados y administracion de asignaciones con auditoria.) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 307 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 307 Td (apps/api/src/services/payroll.service.ts: exportacion LSD usando employerConceptCode en) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 294 Td (registro 03 y computeEmployeeLsdAmounts\(\) en registro 04.) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 281 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 281 Td (apps/api/src/server.ts, apps/desktop/src/lib/apiClient.ts y ArcaBatchWorkspace.tsx:) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 268 Td (endpoints REST y solapa "Conceptos del contribuyente".) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 255 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 255 Td (apps/api/src/services/company.service.ts y tenant-backup.service.ts: proteccion al) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 242 Td (eliminar empresas e inclusion en respaldos Excel.) Tj ET
+BT /F2 11.5 Tf 0.07 0.22 0.45 rg 48 223 Td (4. Correspondencias de codigos implementadas \(CUIT 30698448411\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 207 Td (Interno | AFIP   | Contribuyente | Descripcion) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 196 Td (0100    | 110000 | 101           | SUELDO BASICO \(remunerativo, repetible=1\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 185 Td (0110    | 160001 | 102           | ANTIGUEDAD \(remunerativo, repetible=1\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 174 Td (0140    | 110007 | 110           | FERIADO \(remunerativo, repetible=1\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 163 Td (0300    | 120000 | 114           | SAC / 120002 -> 115 SAC 2do SEMESTRE) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 152 Td (0310    | 150000 | 120           | Adelanto vacacional \(remunerativo, repetible=1\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 141 Td (0201    | 551000 | 301           | No Remunerativo Dec. 841/2022 \(repetible=0, solo LRT=1\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 130 Td (0200    | 551001 | 551001        | Bono UOM Suma fija \(repetible=1, marcas=0\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 119 Td (---     | 560006 | 560006        | Bono Decreto 438/23 \(repetible=1, marcas=0\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 108 Td (0400    | 810000 | 200           | JUBILACION \(descuento, repetible=1\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 97 Td (0410    | 810001 | 201           | LEY 19032 \(descuento, repetible=1\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 86 Td (0420    | 810002 | 202           | OBRA SOCIAL \(descuento, repetible=1\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 75 Td (0430    | 810004 | 203           | SIND. 2,5% \(Art. 277\) \(descuento, repetible=1\)) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 64 Td (0440    | 810005 | 204           | SEGURO \(descuento, repetible=1\)) Tj ET
+BT /F1 8 Tf 0.45 0.45 0.45 rg 48 28 Td (AR-PAYROLL | Informe Tecnico ARCA LSD | Pagina 1 de 2) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 4590 >>
+stream
+BT /F2 11.5 Tf 0.07 0.22 0.45 rg 48 784 Td (5. Cambios en la generacion TXT) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 768 Td (Registro 01 \(35 chars\): CUIT del empleador validado contra contributor_cuit de la tabla de) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 755 Td (conceptos. Registro 02 \(115 chars\): CBU de 22 digitos y fecha de pago YYYYMMDD. Registro 03) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 742 Td (\(51 chars\): posiciones 14-23 ahora escriben employerConceptCode alineado a la izquierda y) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 729 Td (completado con espacios \(ej. "101 ", "200 "\), mas periodo de ajuste retroactivo YYYYMM en) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 716 Td (46-51. Registro 04 \(370 chars\): remuneracion bruta \(161-175\) y bases imponibles 1 a 9) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 703 Td (calculadas segun las marcas de cada concepto.) Tj ET
+BT /F2 11.5 Tf 0.07 0.22 0.45 rg 48 681 Td (6. Pruebas automatizadas ejecutadas) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 665 Td (Suite unitaria de servicios \(vitest\): 9 archivos de prueba, 38 pruebas aprobadas \(0) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 652 Td (fallidas\), incluyendo arca-concepts.test.ts \(importacion real de 14 conceptos, ceros) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 639 Td (iniciales, duplicados, CUIT distinto, bases diferenciadas para Decreto 841 y Bono UOM,) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 626 Td (conceptos sin mapeo, deshabilitados, no repetibles duplicados y exportacion completa de 2) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 613 Td (empleados\). Compilacion TypeScript completa \(npm run build:web\): exitosa.) Tj ET
+BT /F2 11.5 Tf 0.07 0.22 0.45 rg 48 591 Td (7. Comparacion TXT anterior vs. TXT corregido) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 575 Td (Antes:   03202620809870100      08800H000000067619200C      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 564 Td (Despues: 0320262080987101       08800H000000067619200C      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 553 Td (Antes:   03202620809870400      01100%000000007438112D      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 542 Td (Despues: 0320262080987200       01100%000000007438112D      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 531 Td (Antes:   03202620809870410      00300%000000002028576D      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 520 Td (Despues: 0320262080987201       00300%000000002028576D      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 509 Td (Antes:   03202620809870420      00300%000000002028576D      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 498 Td (Despues: 0320262080987202       00300%000000002028576D      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 487 Td (Antes:   03202620809870430      00250%000000001690480D      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 476 Td (Despues: 0320262080987203       00250%000000001690480D      ) Tj ET
+BT /F3 7.5 Tf 0.12 0.12 0.12 rg 54 465 Td (Seg.V.:  0320262080987204       00100$000000001673496D      ) Tj ET
+BT /F2 11.5 Tf 0.07 0.22 0.45 rg 48 444 Td (8. Aspectos pendientes / fuera de alcance local) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 428 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 428 Td (Aplicar la migracion 0021_arca_contributor_concepts en la base de datos de produccion) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 415 Td (\(Supabase\) e importar el archivo Conceptos_Contribuyente_30698448411_20261223003949.txt) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 402 Td (para la empresa correspondiente.) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 389 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 389 Td (Las pruebas de integracion contra Supabase \(phase2.acceptance.test.ts,) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 376 Td (security-adversarial.test.ts\) no pudieron ejecutarse dentro del entorno sin red.) Tj ET
+BT /F2 9.5 Tf 0 0 0 rg 52 363 Td (-) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 363 Td (Si la empresa liquida horas extras \(0120/0130\), redondeo \(0999\) o anticipos \(0450\),) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 64 350 Td (deben darse de alta en ARCA y asignarse antes de exportar.) Tj ET
+BT /F2 11.5 Tf 0.07 0.22 0.45 rg 48 331 Td (9. Nivel de compatibilidad verificado) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 315 Td (Verificado estructural y funcionalmente contra el diseno de registro LSD \(01=35, 02=115,) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 302 Td (03=51, 04=370\) y contra los 14 conceptos del archivo real del contribuyente 30698448411. No) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 289 Td (se realizo una importacion real en el portal web de ARCA desde este entorno; la validacion) Tj ET
+BT /F1 9.5 Tf 0 0 0 rg 48 276 Td (final en ARCA debe confirmarse subiendo el archivo corregido.) Tj ET
+BT /F1 8 Tf 0.45 0.45 0.45 rg 48 28 Td (AR-PAYROLL | Informe Tecnico ARCA LSD | Pagina 2 de 2) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>
+endobj
+9 0 obj
+<< /Type /Catalog /Pages 8 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000106 00000 n 
+0000000208 00000 n 
+0000000303 00000 n 
+0000007274 00000 n 
+0000007420 00000 n 
+0000012062 00000 n 
+0000012208 00000 n 
+0000012271 00000 n 
+trailer
+<< /Size 10 /Root 9 0 R >>
+startxref
+12320
+%%EOF

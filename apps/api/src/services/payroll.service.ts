@@ -4,11 +4,20 @@ import { SEED_IDS } from '@ar-payroll/contracts';
 import type { ActivatedSessionContext as VerifiedSessionContext } from '../db/pool.js';
 import {
   buildFixedWidthRecord,
-  addLsdAmounts,
   formatLsdAmount,
   formatLsdQuantity,
   LSD_RECORD_LENGTHS,
 } from './arca-lsd-format.js';
+import { loadArcaConceptConfiguration } from './arca-concepts.service.js';
+import {
+  ArcaLsdValidationError,
+  computeEmployeeLsdAmounts,
+  type InternalConceptNature,
+  type LiquidatedConceptLine,
+  type LsdIssue,
+  resolveLsdConcepts,
+  type ResolvedConceptLine,
+} from './arca-lsd-concepts.js';
 
 export const PAYROLL_CONCEPT_IDS = {
   BASICO: '40000000-0000-4000-8000-000000000100',
@@ -1730,16 +1739,22 @@ export async function generateArcaLibroSueldosExport(
 
   const conceptRes = await client.query<{
     cuil: string;
+    legajo: string;
+    concept_id: string;
     concept_code: string;
+    concept_name: string;
+    nature: InternalConceptNature;
     quantity: string;
     unit: string;
     amount: string;
     debit_credit: 'C' | 'D';
     print_order: number;
+    retroactive_period: string | null;
   }>(
-    `SELECT e.cuil, pi.concept_code, pi.quantity::text, pi.unit,
+    `SELECT e.cuil, e.legajo, pi.concept_id, pi.concept_code, pi.concept_name,
+            pi.item_nature AS nature, pi.quantity::text, pi.unit,
             pi.rounded_amount::text AS amount, 'C'::text AS debit_credit,
-            pi.print_order
+            pi.print_order, pi.retroactive_accrual_period AS retroactive_period
      FROM public.payslip_versions pv
      JOIN public.payslips ps ON ps.id = pv.payslip_id AND ps.tenant_id = pv.tenant_id
      JOIN public.employees e ON e.id = ps.employee_id AND e.tenant_id = ps.tenant_id
@@ -1747,9 +1762,10 @@ export async function generateArcaLibroSueldosExport(
      WHERE ps.tenant_id = $1 AND ps.payroll_id = $2
        AND pv.version_number = ps.current_version_number
      UNION ALL
-     SELECT e.cuil, pd.concept_code, pd.quantity::text, pd.unit,
+     SELECT e.cuil, e.legajo, pd.concept_id, pd.concept_code, pd.concept_name,
+            'EMPLOYEE_DEDUCTION'::text AS nature, pd.quantity::text, pd.unit,
             pd.rounded_amount::text AS amount, 'D'::text AS debit_credit,
-            pd.print_order
+            pd.print_order, NULL::char(7) AS retroactive_period
      FROM public.payslip_versions pv
      JOIN public.payslips ps ON ps.id = pv.payslip_id AND ps.tenant_id = pv.tenant_id
      JOIN public.employees e ON e.id = ps.employee_id AND e.tenant_id = ps.tenant_id
@@ -1760,11 +1776,83 @@ export async function generateArcaLibroSueldosExport(
     [ctx.activeTenantId, payrollId],
   );
 
-  const conceptsByCuil = new Map<string, typeof conceptRes.rows>();
-  for (const concept of conceptRes.rows) {
+  if (slipsRes.rows.length === 0) {
+    throw new Error('La liquidación no tiene recibos para exportar a ARCA LSD.');
+  }
+
+  const { contributors, assignments } = await loadArcaConceptConfiguration(
+    client,
+    ctx.activeTenantId!,
+    companyId,
+  );
+  const rawLines: LiquidatedConceptLine[] = conceptRes.rows.map((row) => ({
+    cuil: row.cuil.trim(),
+    legajo: row.legajo.trim(),
+    conceptId: row.concept_id,
+    conceptCode: row.concept_code.trim(),
+    conceptName: row.concept_name.trim(),
+    nature: row.nature,
+    quantity: row.quantity,
+    unit: row.unit,
+    amount: row.amount,
+    debitCredit: row.debit_credit,
+    printOrder: row.print_order,
+    retroactivePeriod: row.retroactive_period ? row.retroactive_period.trim() : null,
+  }));
+  const { resolved: resolvedLines, issues: validationIssues } = resolveLsdConcepts(
+    rawLines,
+    assignments,
+    contributors,
+    p.cuit.trim(),
+  );
+
+  const conceptsByCuil = new Map<string, ResolvedConceptLine[]>();
+  for (const concept of resolvedLines) {
     const employeeConcepts = conceptsByCuil.get(concept.cuil) ?? [];
     employeeConcepts.push(concept);
     conceptsByCuil.set(concept.cuil, employeeConcepts);
+  }
+  const hasRawConceptsByCuil = new Set(rawLines.map((line) => line.cuil));
+  const extraIssues: LsdIssue[] = [...validationIssues];
+  for (const s of slipsRes.rows) {
+    const cuil = s.cuil.trim();
+    const legajo = s.legajo.trim();
+    if (!hasRawConceptsByCuil.has(cuil)) {
+      extraIssues.push({
+        code: 'MISSING_FIELD',
+        cuil,
+        legajo,
+        message: 'No hay conceptos liquidados para el trabajador.',
+      });
+      continue;
+    }
+    const empResolved = conceptsByCuil.get(cuil) ?? [];
+    // Sólo verificamos consistencia de totales si todos sus conceptos resolvieron sin error.
+    if (!extraIssues.some((issue) => issue.cuil === cuil)) {
+      const amounts = computeEmployeeLsdAmounts(empResolved);
+      const expectedRem = BigInt(formatLsdAmount(s.total_remunerative, 'total remunerativo'));
+      const expectedNonRem = BigInt(
+        formatLsdAmount(s.total_non_remunerative, 'total no remunerativo'),
+      );
+      if (
+        amounts.remunerativeTotalCents !== expectedRem ||
+        amounts.nonRemunerativeTotalCents !== expectedNonRem
+      ) {
+        extraIssues.push({
+          code: 'TOTALS_MISMATCH',
+          cuil,
+          legajo,
+          message:
+            'La suma de conceptos del registro 03 no coincide con los totales remunerativo/no remunerativo del recibo.',
+        });
+      }
+    }
+  }
+  if (extraIssues.length > 0) {
+    throw new ArcaLsdValidationError(
+      `${p.legal_name} (CUIT ${p.cuit.trim()}) — ${p.period_code}`,
+      extraIssues,
+    );
   }
 
   const formatDigits = (value: string, fieldName: string, length: number) => {
@@ -1821,9 +1909,6 @@ export async function generateArcaLibroSueldosExport(
   };
 
   const lines: string[] = [];
-  if (slipsRes.rows.length === 0) {
-    throw new Error('La liquidación no tiene recibos para exportar a ARCA LSD.');
-  }
   lines.push(
     buildFixedWidthRecord('01', LSD_RECORD_LENGTHS['01'], [
       {
@@ -1900,7 +1985,7 @@ export async function generateArcaLibroSueldosExport(
             name: 'código de concepto',
             start: 14,
             length: 10,
-            value: concept.concept_code.trim(),
+            value: concept.contributor.employerConceptCode,
           },
           {
             name: 'cantidad',
@@ -1921,22 +2006,19 @@ export async function generateArcaLibroSueldosExport(
             name: 'débito/crédito',
             start: 45,
             length: 1,
-            value: concept.debit_credit,
+            value: concept.debitCredit,
           },
-          { name: 'período de ajuste', start: 46, length: 6, value: '' },
+          {
+            name: 'período de ajuste',
+            start: 46,
+            length: 6,
+            value: concept.retroactivePeriod ? concept.retroactivePeriod.replace('-', '') : '',
+          },
         ]),
       );
     }
 
-    const remunerative = formatLsdAmount(
-      s.total_remunerative,
-      'remuneración imponible',
-    );
-    const gross = addLsdAmounts(
-      s.total_remunerative,
-      s.total_non_remunerative,
-      'remuneración bruta',
-    );
+    const amounts = computeEmployeeLsdAmounts(concepts);
     const socialCode = s.obra_social_code.trim();
     if (socialCode && !/^\d{6}$/.test(socialCode)) {
       throw new Error(
@@ -2043,16 +2125,16 @@ export async function generateArcaLibroSueldosExport(
         { name: 'diferencial contribuciones OS', start: 116, length: 15, value: formatLsdAmount('0', 'base diferencial contribuciones OS') },
         { name: 'diferencial LRT', start: 131, length: 15, value: formatLsdAmount('0', 'base diferencial LRT') },
         { name: 'remuneración maternidad', start: 146, length: 15, value: formatLsdAmount('0', 'remuneración maternidad') },
-        { name: 'remuneración bruta', start: 161, length: 15, value: gross },
-        { name: 'base imponible 1', start: 176, length: 15, value: remunerative },
-        { name: 'base imponible 2', start: 191, length: 15, value: remunerative },
-        { name: 'base imponible 3', start: 206, length: 15, value: remunerative },
-        { name: 'base imponible 4', start: 221, length: 15, value: remunerative },
-        { name: 'base imponible 5', start: 236, length: 15, value: remunerative },
-        { name: 'base imponible 6', start: 251, length: 15, value: formatLsdAmount('0', 'base imponible 6') },
-        { name: 'base imponible 7', start: 266, length: 15, value: formatLsdAmount('0', 'base imponible 7') },
-        { name: 'base imponible 8', start: 281, length: 15, value: remunerative },
-        { name: 'base imponible 9', start: 296, length: 15, value: gross },
+        { name: 'remuneración bruta', start: 161, length: 15, value: amounts.grossRemuneration },
+        { name: 'base imponible 1', start: 176, length: 15, value: amounts.bases.base1 },
+        { name: 'base imponible 2', start: 191, length: 15, value: amounts.bases.base2 },
+        { name: 'base imponible 3', start: 206, length: 15, value: amounts.bases.base3 },
+        { name: 'base imponible 4', start: 221, length: 15, value: amounts.bases.base4 },
+        { name: 'base imponible 5', start: 236, length: 15, value: amounts.bases.base5 },
+        { name: 'base imponible 6', start: 251, length: 15, value: amounts.bases.base6 },
+        { name: 'base imponible 7', start: 266, length: 15, value: amounts.bases.base7 },
+        { name: 'base imponible 8', start: 281, length: 15, value: amounts.bases.base8 },
+        { name: 'base imponible 9', start: 296, length: 15, value: amounts.bases.base9 },
         { name: 'diferencial base imponible 1', start: 311, length: 15, value: formatLsdAmount('0', 'diferencial base 1') },
         { name: 'diferencial base imponible 2', start: 326, length: 15, value: formatLsdAmount('0', 'diferencial base 2') },
         { name: 'base imponible 10', start: 341, length: 15, value: formatLsdAmount('0', 'base imponible 10') },
