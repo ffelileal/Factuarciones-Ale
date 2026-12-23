@@ -16,6 +16,7 @@
   ],
   "scripts": {
     "dev": "npx tsx scripts/dev-all.ts",
+    "dev:demo": "npx tsx scripts/dev-demo.mts",
     "dev:web": "npm run dev:api",
     "build:web": "npm run build:contracts && npm run build:api && npm run build:desktop",
     "db:start": "npx tsx scripts/pg-service.ts start",
