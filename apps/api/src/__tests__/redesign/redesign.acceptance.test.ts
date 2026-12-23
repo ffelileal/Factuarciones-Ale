@@ -96,6 +96,7 @@ describe('Rediseño Funcional y UX (Fases A a F) — Pruebas Integrales de Acept
       headers: { authorization: `Bearer ${tokenPapa}` },
       payload: {
         cuit: '30-71009999-1',
+        cbu: '0012345678901234567890',
         legalName: 'AGROPECUARIA PAMPEANA SRL',
         tradeName: 'Agro Pampeana',
         fiscalAddress: 'Av. Villegas 550',
@@ -533,6 +534,7 @@ describe('Rediseño Funcional y UX (Fases A a F) — Pruebas Integrales de Acept
         headers: { authorization: `Bearer ${tokenSocio}` },
         payload: {
           cuit: '30-65485086-8',
+          cbu: '0012345678901234567890',
           legalName: 'Intento Viewer SA',
         },
       });

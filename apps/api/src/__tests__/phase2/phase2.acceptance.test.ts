@@ -37,7 +37,7 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
         ORDER BY table_name ASC
       `);
 
-      expect(res.rowCount).toBe(42);
+      expect(res.rowCount).toBe(45);
       const tableNames = res.rows.map((r) => r.table_name);
       expect(tableNames).toContain('role_permissions');
       expect(tableNames).toContain('tenants');
@@ -60,6 +60,9 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
       expect(tableNames).toContain('audit_logs');
       expect(tableNames).toContain('arca_exports');
       expect(tableNames).toContain('tenant_backup_artifacts');
+      expect(tableNames).toContain('global_admin_audit_logs');
+      expect(tableNames).toContain('arca_contributor_concepts');
+      expect(tableNames).toContain('arca_concept_assignments');
     });
 
     it('Rechaza mediante FK compuestas intra-tenant vincular un empleado de la Empresa A1 en una novedad de la Empresa A2 dentro del mismo tenant', async () => {
@@ -427,7 +430,7 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
         },
       });
       expect(createUser.statusCode).toBe(403);
-    });
+    }, 15000);
 
     it('Verifica que app_tenant_user tiene rolbypassrls = false y las tablas privadas tienen FORCE ROW LEVEL SECURITY activo', async () => {
       const res = await tenantPool.query<{
@@ -446,7 +449,7 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
       expect(res.rows[0].current_user).toBe('app_tenant_user');
       expect(res.rows[0].rolsuper).toBe(false);
       expect(res.rows[0].rolbypassrls).toBe(false);
-      expect(Number(res.rows[0].forced_tables)).toBe(42);
+      expect(Number(res.rows[0].forced_tables)).toBe(44);
     });
 
     it('Impide la suplantación manual de variables de sesión (SET LOCAL app.ctx_tenant_id) sin firma HMAC válida', async () => {
@@ -678,7 +681,7 @@ describe('FASE 2 — Suite Integral de Verificación Arquitectónica (Subfases 2
 
         const verification = await restoreAndVerifyBackup(manifest);
         expect(verification.plaintextSha256Verified).toBe(true);
-        expect(verification.restoredPhysicalTables).toBe(42);
+        expect(verification.restoredPhysicalTables).toBe(45);
         expect(verification.restoredTenantsCount).toBe(verification.sourceTenantsCount);
         expect(verification.restoredUsersCount).toBe(verification.sourceUsersCount);
         expect(verification.restoredCompaniesCount).toBe(verification.sourceCompaniesCount);

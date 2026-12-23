@@ -127,6 +127,22 @@ export function createEncryptedFullBackup(outputDir?: string): EncryptedBackupMa
 export async function restoreAndVerifyBackup(
   manifest: EncryptedBackupManifest,
 ): Promise<RestoreVerificationResult> {
+  const restoreDatabaseUrl = new URL(
+    process.env.DATABASE_RESTORE_TEST_URL ??
+      'postgresql://postgres@127.0.0.1:5432/ar_payroll_restore_test?schema=public',
+  );
+  if (
+    restoreDatabaseUrl.hostname !== '127.0.0.1'
+    || (restoreDatabaseUrl.port && restoreDatabaseUrl.port !== '5432')
+    || restoreDatabaseUrl.pathname.slice(1) !== 'ar_payroll_restore_test'
+    || decodeURIComponent(restoreDatabaseUrl.username) !== 'postgres'
+  ) {
+    throw new Error(
+      'La restauración de verificación solo se permite en ar_payroll_restore_test local.',
+    );
+  }
+  const restoreDatabaseConnectionString = restoreDatabaseUrl.toString();
+
   const keyHex = process.env.BACKUP_ENCRYPTION_KEY;
   if (!keyHex || keyHex.length !== 64) {
     throw new Error('BACKUP_ENCRYPTION_KEY inválida o ausente.');
@@ -161,9 +177,7 @@ export async function restoreAndVerifyBackup(
 
   try {
     const restoreClient = new Client({
-      connectionString:
-        process.env.DATABASE_RESTORE_TEST_URL ??
-        'postgresql://postgres@127.0.0.1:5432/ar_payroll_restore_test?schema=public',
+      connectionString: restoreDatabaseConnectionString,
     });
     await restoreClient.connect();
     try {
@@ -181,18 +195,26 @@ export async function restoreAndVerifyBackup(
       pgRestoreBin,
       [
         '-h',
-        '127.0.0.1',
+        restoreDatabaseUrl.hostname,
         '-p',
-        '5432',
+        restoreDatabaseUrl.port || '5432',
         '-U',
-        'postgres',
+        decodeURIComponent(restoreDatabaseUrl.username),
         '-d',
-        'ar_payroll_restore_test',
+        restoreDatabaseUrl.pathname.slice(1),
         '--no-owner',
         '--no-acl',
         tempRestoreDumpPath,
       ],
-      { stdio: 'pipe' },
+      {
+        stdio: 'pipe',
+        env: {
+          ...process.env,
+          ...(restoreDatabaseUrl.password
+            ? { PGPASSWORD: decodeURIComponent(restoreDatabaseUrl.password) }
+            : {}),
+        },
+      },
     );
   } finally {
     if (fs.existsSync(tempRestoreDumpPath)) {
@@ -201,11 +223,7 @@ export async function restoreAndVerifyBackup(
   }
 
   const sourceClient = new Client({ connectionString: process.env.DATABASE_ADMIN_URL });
-  const targetClient = new Client({
-    connectionString:
-      process.env.DATABASE_RESTORE_TEST_URL ??
-      'postgresql://postgres@127.0.0.1:5432/ar_payroll_restore_test?schema=public',
-  });
+  const targetClient = new Client({ connectionString: restoreDatabaseConnectionString });
 
   await sourceClient.connect();
   await targetClient.connect();

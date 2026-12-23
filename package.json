@@ -32,8 +32,8 @@
     "user:create-master": "npx tsx scripts/create-master-user.ts",
     "backup:create": "npx tsx scripts/pg-service.ts ensure && npx tsx scripts/backup-full-encrypted.ts",
     "backup:restore": "npx tsx scripts/pg-service.ts ensure && npx tsx scripts/restore-and-verify.ts",
-    "test": "npx tsx scripts/pg-service.ts ensure && vitest run --no-file-parallelism --dir apps/api --exclude \"**/dist/**\"",
-    "test:phase2": "npx tsx scripts/pg-service.ts ensure && vitest run --no-file-parallelism --dir apps/api --exclude \"**/dist/**\""
+    "test": "npx tsx scripts/assert-test-database.mts && npx tsx scripts/prepare-test-database.mts && npm run db:migrate && npm run test:seed && vitest run --no-file-parallelism --dir apps/api --exclude \"**/dist/**\"",
+    "test:phase2": "npx tsx scripts/assert-test-database.mts && npx tsx scripts/prepare-test-database.mts && npm run db:migrate && npm run test:seed && vitest run --no-file-parallelism --dir apps/api --exclude \"**/dist/**\""
   },
   "dependencies": {
     "@prisma/client": "^7.10.1",

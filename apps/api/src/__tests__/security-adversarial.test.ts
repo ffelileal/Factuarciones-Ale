@@ -172,13 +172,13 @@ describe('Auditoría adversarial multi-tenant local', () => {
       method: 'POST',
       url: '/api/v1/companies',
       headers: { authorization: `Bearer ${tokenA}` },
-      payload: { cuit: cuitA, legalName: 'Empresa Ficticia A' },
+      payload: { cuit: cuitA, cbu: '0012345678901234567890', legalName: 'Empresa Ficticia A' },
     });
     const companyB = await app.inject({
       method: 'POST',
       url: '/api/v1/companies',
       headers: { authorization: `Bearer ${tokenB}` },
-      payload: { cuit: cuitB, legalName: 'Empresa Ficticia B' },
+      payload: { cuit: cuitB, cbu: '0012345678901234567890', legalName: 'Empresa Ficticia B' },
     });
     expect(companyA.statusCode).toBe(201);
     expect(companyB.statusCode).toBe(201);
@@ -370,7 +370,11 @@ describe('Auditoría adversarial multi-tenant local', () => {
       method: 'POST',
       url: '/api/v1/companies',
       headers: { authorization: `Bearer ${tokenViewer}` },
-      payload: { cuit: '20333333334', legalName: 'Empresa Viewers No Permitida' },
+      payload: {
+        cuit: '20333333334',
+        cbu: '0012345678901234567890',
+        legalName: 'Empresa Viewers No Permitida',
+      },
     });
     expect(create.statusCode).toBe(403);
   });

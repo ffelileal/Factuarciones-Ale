@@ -37,6 +37,8 @@ npm run build:web
 npm run test
 ```
 
+Las pruebas integrales migran y preparan datos únicamente en `ar_payroll_security_audit_20261204` sobre `127.0.0.1:5432`. Configurá `DATABASE_URL` y `DATABASE_ADMIN_URL` en `.env` para esa base local antes de correr `npm test`; el comando se detiene si detecta otro destino.
+
 ## Despliegue
 
 La aplicación web está configurada para compilarse y desplegarse en Vercel mediante `npm run build:web`.
